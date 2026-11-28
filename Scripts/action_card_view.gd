@@ -41,6 +41,8 @@ const COIN_SIZE := 28
 var card: ActionCard
 var _factor := 1.0
 var _full_art := false           ## true = this card shows its artwork as the whole face
+var _value_label: Label = null   ## the big number, so a chance card can show boosted odds
+
 
 func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
@@ -116,6 +118,14 @@ static func value_text(data: ActionCard) -> String:
 	if data.base_value == 0 and data.chance > 0:
 		return "%d%%" % roundi(data.chance * 100)
 	return str(data.base_value)
+	
+## A chance card shows its chance as it stands in this match (green when boosted, e.g. by Lucky Charm).
+func show_chance(chance: float) -> void:
+	if _value_label == null or card.chance <= 0 or card.base_value != 0:
+		return
+	_value_label.text = "%d%%" % roundi(chance * 100)
+	if chance > card.chance:
+		_value_label.add_theme_color_override("font_color", Color("2e8b4e"))
 
 # ---------- Pieces ----------
 
@@ -146,6 +156,7 @@ func _build_full_art(data: ActionCard, colour: Color) -> void:
 		coin.position = Vector2(margin, margin)
 	if FULL_ART_VALUE:
 		var value := _label(value_text(data), VALUE_SIZE_WITH_ART, Color.WHITE)
+		_value_label = value
 		value.add_theme_color_override("font_outline_color", INK)
 		value.add_theme_constant_override("outline_size", int(8 * _factor))
 		add_child(value)
@@ -203,6 +214,7 @@ func _middle(data: ActionCard) -> VBoxContainer:
 	middle.alignment = BoxContainer.ALIGNMENT_CENTER
 	middle.add_theme_constant_override("separation", int(2 * _factor))
 	var value := _label(value_text(data), VALUE_SIZE, INK)
+	_value_label = value
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	middle.add_child(value)
 	var desc := _label(data.description, DESC_SIZE, SOFT_INK)

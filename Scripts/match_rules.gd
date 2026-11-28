@@ -310,11 +310,22 @@ func their_goal_odds_at(q: int) -> int:
 	return _odds_to_beat(_their_shot_chance(q), _our_keeper_pile, OUR_KEEPER_DECK)
 
 ## Their chance as it counts when they actually shoot (bosses and your staff can change it).
-func _their_shot_chance(q: int) -> int:
+## include_staff = false leaves your staff out: used to see whether they made the save.
+func _their_shot_chance(q: int, include_staff: bool = true) -> int:
 	var mult := 1.0
+	var bonus := 0
 	for e in _active_abilities():
+		if not include_staff and e != boss:
+			continue
 		mult *= e.their_shot_multiplier(self)
-	return roundi(q * mult)
+		bonus += e.their_shot_bonus(self)
+	return maxi(0, roundi(q * mult) + bonus)
+
+## Your staff who make their shots worse right now (The Cat...).
+func shot_helpers() -> Array:
+	return RunState.active_squad().filter(func(s): return s.ability != null \
+			and s.ability.is_active(self) \
+			and (s.ability.their_shot_bonus(self) < 0 or s.ability.their_shot_multiplier(self) < 1.0))
 
 func power_of(card: ActionCard) -> int:
 	var triggers := 1 + RunState.retriggers_for_card(card)
@@ -531,8 +542,10 @@ func _break_through(events: Array) -> void:
 			events.append({"type": "carry", "build": build, "target": target})
 
 func _long_shot(card: ActionCard, events: Array) -> void:
-	events.append({"type": "long_shot", "card": card.display_name, "chance": roundi(card.chance * 100)})
-	if _roll(card):
+	var scored := _roll(card)
+	events.append({"type": "long_shot", "card": card.display_name,
+			"chance": roundi(card_chance(card) * 100), "helpers": lucky_helpers})
+	if scored:
 		_score_goal(events)
 	else:
 		events.append({"type": "long_shot_miss"})
@@ -618,14 +631,18 @@ func _shoot(events: Array) -> void:
 	events.append({"type": "shot", "quality": quality, "save": save})
 	if quality > save:
 		_score_goal(events)
-	elif randi_range(1, 100) <= _rebound_chance():
-		rebound = true
-		quality = REBOUND_QUALITY
-		energy = maxi(energy, SHOT_COST)   ## always enough energy for the rebound shot
-		events.append({"type": "rebound", "quality": quality})
 	else:
-		events.append({"type": "saved"})
-		_turnover(events)
+		var roll := randi_range(1, 100)
+		if roll <= _rebound_chance():
+			rebound = true
+			quality = REBOUND_QUALITY
+			energy = maxi(energy, SHOT_COST)   ## always enough energy for the rebound shot
+			events.append({"type": "rebound", "quality": quality})
+			if roll > _rebound_chance(false):
+				events.append({"type": "lucky", "helpers": luck_helpers(null)})   ## only thanks to luck
+		else:
+			events.append({"type": "saved"})
+			_turnover(events)
 		
 ## Everything that happens when you score, in one place.
 func _score_goal(events: Array) -> void:
@@ -747,7 +764,9 @@ func _their_shot(events: Array) -> void:
 	if _their_shot_chance(quality) > save:
 		_concede(events)
 	else:
-		events.append({"type": "our_save"})
+		## Saved. Would it have gone in without your staff? Then they made the difference.
+		var helped := _their_shot_chance(quality, false) > save
+		events.append({"type": "our_save", "helpers": shot_helpers() if helped else []})
 		_win_ball(events)
 
 ## They've scored: kick-off to you (or to them again, against a boss that takes every kick-off).
@@ -769,17 +788,20 @@ func your_penalty_odds() -> Dictionary:
 	var steps := roundi((their_keeper - 1.0) / OpponentTeam.RATING_SPREAD)
 	return _penalty_odds(PEN_SAVE + steps * PEN_SAVE_PER_STEP)
 
-## Their penalty's odds against your keeper. Abilities can set the save % and/or add to it.
-func their_penalty_odds() -> Dictionary:
-	return _penalty_odds(_penalty_save_base() + _penalty_save_bonus())
+## Their penalty's odds against your keeper. Abilities set and add to the save %, then luck
+## multiplies it (last, so Penalty King 25 + Penalty Coach 10, ×2 luck = 70).
+func their_penalty_odds(include_staff_luck: bool = true) -> Dictionary:
+	var save := roundi((_penalty_save_base() + _penalty_save_bonus()) * _luck(include_staff_luck))
+	return _penalty_odds(save)
 
 func _penalty_odds(save: int) -> Dictionary:
 	save = clampi(save, 0, 100 - PEN_MISS)
 	return {"score": 100 - save - PEN_MISS, "save": save, "miss": PEN_MISS}
 
 ## One penalty: "goal", "saved", "wide" or "over".
-func _roll_penalty(odds: Dictionary) -> String:
-	var roll := randi_range(1, 100)
+func _roll_penalty(odds: Dictionary, roll: int = 0) -> String:
+	if roll == 0:
+		roll = randi_range(1, 100)      ## (their penalty passes its own roll, to check for luck)
 	if roll <= odds["miss"]:
 		return "wide" if randf() < 0.5 else "over"
 	if roll <= odds["miss"] + odds["save"]:
@@ -807,13 +829,16 @@ func take_penalty() -> Array:
 ## Their penalty in your box (after a foul). Scored: kick-off to you. Otherwise: your ball.
 func _their_penalty(events: Array) -> void:
 	var odds := their_penalty_odds()
-	var result := _roll_penalty(odds)
+	var roll := randi_range(1, 100)
+	var result := _roll_penalty(odds, roll)
 	events.append({"type": "penalty_kick", "ours": false, "result": result, "score": odds["score"]})
+	## Saved, but it would have gone in without your staff's luck?
+	if result == "saved" and roll > PEN_MISS + their_penalty_odds(false)["save"]:
+		events.append({"type": "lucky", "helpers": luck_helpers(null)})
 	if result == "goal":
 		_concede(events)
 	else:
 		_win_ball(events)
-
 # ---------- Changing possession ----------
 
 ## After every action: if you're attacking and can't do anything, you lose the ball.
@@ -882,12 +907,48 @@ func _start_their_possession(events: Array = []) -> void:
 
 # ---------- Helpers ----------
 
+## Staff whose luck made the last successful roll happen (empty if it would have worked anyway).
+var lucky_helpers: Array = []
+
+## Everyone's luck on a gamble that isn't a card: penalty saves, rebounds (Lucky Charm: ×2).
+## include_staff = false leaves your staff out, to see whether they made the difference.
+func _luck(include_staff: bool = true) -> float:
+	var mult := 1.0
+	for e in _active_abilities():
+		if not include_staff and e != boss:
+			continue
+		mult *= e.chance_multiplier(self, null)
+	return mult
+
+## A card's chance with everyone's luck, capped at 100%. include_staff = false leaves your staff
+## out: used to see whether they made the difference.
+func card_chance(card: ActionCard, include_staff: bool = true) -> float:
+	var mult := 1.0
+	for e in _active_abilities():
+		if not include_staff and e != boss:
+			continue
+		mult *= e.chance_multiplier(self, card)
+	return minf(card.chance * mult, 1.0)
+
+## Your staff boosting this card's chance right now (Lucky Charm...).
+func luck_helpers(card: ActionCard) -> Array:
+	return RunState.active_squad().filter(func(s): return s.ability != null \
+			and s.ability.is_active(self) and s.ability.chance_multiplier(self, card) > 1.0)
+
 ## Roll a card's chance, with one extra attempt per retrigger. True if any attempt succeeds.
+## If it only succeeded thanks to your staff's luck, they go in lucky_helpers.
 func _roll(card: ActionCard) -> bool:
-	var attempts := 1 + RunState.retriggers_for_card(card)
-	for i in attempts:
-		if randf() < card.chance:
-			return true
+	lucky_helpers = []
+	var base := card_chance(card, false)
+	var boosted := card_chance(card)
+	var best := 1.0                       ## the luckiest (lowest) roll of all the attempts
+	for i in 1 + RunState.retriggers_for_card(card):
+		best = minf(best, randf())
+	if best < base:
+		return true                       ## would have worked without them
+	if best < boosted:
+		lucky_helpers = luck_helpers(card)
+		return true
 	return false
 	
 ## Percentage of the cards in a pile that a value beats (uses the full deck if the pile is empty).
@@ -1019,12 +1080,12 @@ func _hold_multiplier() -> float:
 		total *= a.hold_multiplier(self)
 	return total
 	
-## Chance (%) of a rebound after a save, including abilities (Rebound King).
-func _rebound_chance() -> int:
+## Chance (%) of a rebound after a save: abilities (Rebound King) add to it, then luck multiplies.
+func _rebound_chance(include_staff_luck: bool = true) -> int:
 	var total := REBOUND_CHANCE
 	for a in _active_abilities():
 		total += a.rebound_bonus(self)
-	return clampi(total, 0, 100)
+	return clampi(roundi(total * _luck(include_staff_luck)), 0, 100)
 
 ## YOUR keeper's save % on their penalties before bonuses: PEN_SAVE, unless an ability sets
 ## its own (a penalty-saving keeper). The highest one counts.

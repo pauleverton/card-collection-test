@@ -65,6 +65,11 @@ func allows_card(_m: MatchRules, _card: ActionCard) -> bool:
 ## Multiplies the power of your cards right now (1.0 = normal).
 func power_multiplier(_m: MatchRules, _card: ActionCard) -> float:
 	return 1.0
+	
+## Multiplies the gambles: a chance card's chance (card given), or penalty saves and rebounds
+## (card = null). 2.0 = double. Applied last, capped at 100%.
+func chance_multiplier(_m: MatchRules, _card: ActionCard) -> float:
+	return 1.0
 
 # ---------- Energy and the clock ----------
 
@@ -110,6 +115,10 @@ func rebound_bonus(_m: MatchRules) -> int:
 ## Their chance is multiplied by this when they shoot (1.0 = normal).
 func their_shot_multiplier(_m: MatchRules) -> float:
 	return 1.0
+
+## Added to their chance when they shoot (-10 = 10 less, after any multipliers).
+func their_shot_bonus(_m: MatchRules) -> int:
+	return 0
 
 # ---------- Penalties ----------
 

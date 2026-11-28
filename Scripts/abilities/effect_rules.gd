@@ -9,6 +9,7 @@ extends Ability
 @export var banned_tag: String = "none"            ## "none" = no card banned
 @export var power_in_your_half: float = 1.0        ## your box + your half (0.5 = half power)
 @export var power_in_attacking_half: float = 1.0   ## their half + their box (1.25 = +25%)
+@export var card_chance_multiplier: float = 1.0    ## luck: long shots, penalty saves, rebounds (2.0 = double)
 
 @export_group("Energy and clock")
 @export var energy_boost: int = 0                  ## extra energy each possession
@@ -19,6 +20,7 @@ extends Ability
 @export var press_target_multiplier: float = 1.0   ## their press when you attack (0.5 = half)
 @export var hold_target_multiplier: float = 1.0    ## the hold you need to win it back (0.5 = half)
 @export var their_shot_boost: float = 1.0          ## their chance when they shoot (1.5 = ×1.5, 0.9 = -10%)
+@export var their_shot_change: int = 0             ## added to their chance when they shoot (-10 = 10 less)
 
 @export_group("Bosses")
 @export var they_take_every_kick_off := false
@@ -37,6 +39,9 @@ func power_multiplier(m: MatchRules, _card: ActionCard) -> float:
 		return power_in_attacking_half    ## their half and their box
 	return 1.0                            ## midfield: no change
 
+func chance_multiplier(_m: MatchRules, _card: ActionCard) -> float:
+	return card_chance_multiplier
+
 func energy_bonus(_m: MatchRules) -> int:
 	return energy_boost
 
@@ -54,6 +59,9 @@ func hold_multiplier(_m: MatchRules) -> float:
 
 func their_shot_multiplier(_m: MatchRules) -> float:
 	return their_shot_boost
+	
+func their_shot_bonus(_m: MatchRules) -> int:
+	return their_shot_change
 
 func they_kick_off(_m: MatchRules) -> bool:
 	return they_take_every_kick_off

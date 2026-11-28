@@ -294,6 +294,13 @@ func _after_action(events: Array) -> void:
 	else:
 		_say(describe(events.slice(0, tick)), true, _action_minute)
 		_say(describe(events.slice(tick)), true, events[tick]["minute"])
+	for e in events:
+		if e["type"] == "lucky":                   ## a rebound or penalty save only thanks to luck
+			var delay := 0.0
+			for ui in squad_tiles:
+				if ui.player in e["helpers"]:
+					ui.react("LUCKY!", delay)
+					delay += SettingsState.t(0.25)
 	var deal_time := refresh_all()
 	hand.modulate = Color(1, 1, 1, 1)      ## back to normal once it's finished
 	if deal_time > 0.0:
@@ -653,6 +660,13 @@ func _long_shot_moment(events: Array) -> void:
 	var flight: float = pitch_strip.shoot(scored)
 	if scored:
 		_say("[color=gold][b]GOAL![/b][/color]", false)
+		var shot: Dictionary = events.filter(func(e): return e["type"] == "long_shot")[0]
+		var delay := 0.0
+		for ui in squad_tiles:
+			if ui.player in shot["helpers"]:
+				ui.react("LUCKY!", delay)          ## it only went in thanks to them
+				_say("%s's luck made the difference!" % ui.player.display_name, false)
+				delay += SettingsState.t(0.25)
 	await get_tree().create_timer(flight + SettingsState.t(BOX_RESULT_PAUSE)).timeout
 
 ## Your box: play out what just happened, one beat at a time, on the drawing.
@@ -701,6 +715,11 @@ func _our_box_moment(events: Array) -> void:
 				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
 			"our_save":
 				our_box_view.flash("SAVED!", GOOD_FLASH, "saved")
+				var delay := 0.0
+				for ui in squad_tiles:
+					if ui.player in e["helpers"]:
+						ui.react("SAVED!", delay)          ## they made the difference
+						delay += SettingsState.t(0.25)
 				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
 
 ## What happened in the box, as one big word, plus its kind (for the box drawing).
@@ -749,6 +768,7 @@ func refresh_all() -> float:
 		our_box_view.preview_lunge(false)   ## a hidden button can't be hovered
 	lunge_button.text = "LUNGE\n1 energy"     ## like SHOOT: the odds are on its row in the panel
 	for card_ui in hand.get_children():
+		card_ui.show_chance(pitch.card_chance(card_ui.card))   ## Long Shot: boosted odds on the card
 		if pitch.boss_bans(card_ui.card):
 			card_ui.set_play_state("banned")       ## switched off by the boss effect, all match
 		elif not pitch.can_play_here(card_ui.card) or card_ui.card.energy_cost > pitch.energy:
@@ -866,7 +886,18 @@ func describe(events: Array) -> String:
 			"conceded":
 				lines.append("[color=#e04040]Goal for them. (%d conceded)[/color]" % e["conceded"])
 			"our_save":
-				lines.append("Your keeper saves it!")
+				var names := PackedStringArray()
+				for s in e["helpers"]:
+					names.append(s.display_name)
+				if names.is_empty():
+					lines.append("Your keeper saves it!")
+				else:
+					lines.append("Your keeper saves it! %s made the difference." % ", ".join(names))
+			"lucky":
+				var names := PackedStringArray()
+				for s in e["helpers"]:
+					names.append(s.display_name)
+				lines.append("%s's luck made the difference!" % ", ".join(names))
 			"won_ball":
 				lines.append("Won the ball in %s!" % e["zone"])
 			"kick_off":
