@@ -201,8 +201,8 @@ func _answer_row(m: MatchRules, card: ActionCard, lunge: bool) -> PanelContainer
 		"block", "track_back":
 			var power := m.power_of(card)
 			if card.tag == "track_back":
-				power = roundi(power * MatchRules.TRACK_BACK_BOX_SCALE)
-			var lower := maxi(MatchRules.MIN_THEIR_CHANCE, m.quality - power)
+				power = roundi(power * YourBoxRules.TRACK_BACK_BOX_SCALE)
+			var lower := maxi(YourBoxRules.MIN_THEIR_CHANCE, m.quality - power)
 			effect = "Chance %d → %d" % [m.quality, lower]
 			var move_after := m.move_at(lower)      ## blocked below their shooting chance: they build again
 			if move_after.is_empty() or move_after["kind"] == "shot":
@@ -212,13 +212,13 @@ func _answer_row(m: MatchRules, card: ActionCard, lunge: bool) -> PanelContainer
 				then = "After the %s: %d%%" % [move_after["kind"], m.their_goal_odds_at(after)]
 		"tackle", "lunge":
 			var chance := m.lunge_chance() if lunge else m.tackle_chance(card)
-			var share := MatchRules.LUNGE_FOUL_SHARE if lunge else MatchRules.TACKLE_FOUL_SHARE
+			var share := YourBoxRules.LUNGE_FOUL_SHARE if lunge else YourBoxRules.TACKLE_FOUL_SHARE
 			if lunge:
 				title = "Lunge"
 				effect = "%d%% · random card" % chance
 			if not lunge:
 				effect = "%d%% win it" % chance
-			var beaten: int = m.quality + MatchRules.BEATEN_BONUS
+			var beaten: int = m.quality + YourBoxRules.BEATEN_BONUS
 			var move_beaten := m.move_at(beaten)    ## beaten: their next move comes straight away, from there
 			if not move_beaten.is_empty() and move_beaten["kind"] != "shot":
 				beaten += move_beaten["gain"]

@@ -37,8 +37,6 @@ var stage := Control.new()               ## holds the whole match screen, see _b
 var _action_minute := 0                  ## the minute on the clock when you last acted (for the commentary log)
 const BOX_SUSPENSE := 0.9      ## seconds on "Short pass... 30% risk" before the result
 const BOX_RESULT_PAUSE := 0.8  ## seconds on "CLOSED DOWN!" / "+15!" before the screen moves on
-const GOOD_FLASH := Color("7be07b")   ## your box: things going your way (won it, saved, blocked)
-const BAD_FLASH := Color("ff7a6b")    ## your box: things going theirs (beaten, foul, their moves)
 
 ## ---------- Layout ----------
 ## Everything sits on a 1920×1080 "stage" kept in the middle of the window, so a wider
@@ -94,20 +92,13 @@ func _ready() -> void:
 	_say("Kick-off against %s. Beat the Press to move up the pitch." % LeagueState.next_opponent_label())	
 	var them := LeagueState.next_opponent()
 	if pitch.boss != null:
-		_say("★ Boss effect: %s" % _boss_text())
+		_say("★ Boss effect: %s" % Commentary.boss_text(pitch))
 		if not pitch.has_ball:
 			_say("They kick off. Win the ball back.")
 	_build_squad()
 	_build_layout()
 	_kick_off()
 	
-## The boss effect's wording: the sheet's text, or "TEST <id>" for the editor test setting.
-func _boss_text() -> String:
-	var them := LeagueState.next_opponent()
-	if them != null and them.effect_text != "":
-		return them.effect_text
-	return "TEST " + pitch.boss.resource_path.get_file().get_basename()
-
 ## Deal the opening hand. If none of it can be played, it goes back and is dealt again
 ## (up to MAX_REDEALS times). If it's still unplayable after that, you lose the ball as normal.
 func _kick_off() -> void:
@@ -173,12 +164,12 @@ func _refresh_and_wait() -> void:
 
 func play_card(card: ActionCard) -> void:
 	if busy: return
-	var gamble := _box_gamble_text(card)   ## worked out BEFORE the card changes the risk
+	var gamble := Commentary.gamble_text(pitch, card)   ## worked out BEFORE the card changes the risk
 	var was_in_our_box := pitch.in_our_box()
 	var events := pitch.play(card)
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
-		_say(describe(events), false)
+		_say(Commentary.describe(pitch, events), false)
 		return
 	busy = true
 	var fly_time: float = hand.send_to_discard(discard_view.centre())
@@ -232,7 +223,7 @@ func _react_penalty_helpers() -> void:
 	for ui in squad_tiles:
 		if ui.player in helpers:
 			var ability: Ability = ui.player.ability
-			var sets_it: bool = ability.penalty_save_percent(pitch) > MatchRules.PEN_SAVE
+			var sets_it: bool = ability.penalty_save_percent(pitch) > PenaltyRules.PEN_SAVE
 			ui.react("SAVED!" if sets_it else "+%d%%" % ability.penalty_save_bonus(pitch), delay)
 			delay += SettingsState.t(0.25)
 
@@ -246,7 +237,7 @@ func _take_penalty() -> void:
 	hand.modulate = Color(1, 1, 1, 0.4)
 	box_view.suspense("PENALTY...  he steps up")
 	await get_tree().create_timer(SettingsState.t(BOX_SUSPENSE * PENALTY_SUSPENSE)).timeout
-	var result := _box_result(events)
+	var result := Commentary.box_result(events)
 	box_view.flash(result["text"], result["colour"], result["kind"])
 	await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
 	_after_action(events)
@@ -290,10 +281,10 @@ func _after_action(events: Array) -> void:
 	## as the clock moved on (abilities, stoppage, full time), at the new minute.
 	var tick := events.find_custom(func(e): return e["type"] == "clock")
 	if tick < 0:
-		_say(describe(events), true, _action_minute)
+		_say(Commentary.describe(pitch, events), true, _action_minute)
 	else:
-		_say(describe(events.slice(0, tick)), true, _action_minute)
-		_say(describe(events.slice(tick)), true, events[tick]["minute"])
+		_say(Commentary.describe(pitch, events.slice(0, tick)), true, _action_minute)
+		_say(Commentary.describe(pitch, events.slice(tick)), true, events[tick]["minute"])
 	for e in events:
 		if e["type"] == "lucky":                   ## a rebound or penalty save only thanks to luck
 			var delay := 0.0
@@ -625,17 +616,6 @@ func _update_piles() -> void:
 		discard_view.pulse()
 		draw_view.pulse()
 
-## The gamble line for a card played in their box ("" = no gamble, show nothing extra).
-func _box_gamble_text(card: ActionCard) -> String:
-	if not pitch.in_their_box() or not pitch.can_play_here(card) or card.energy_cost > pitch.energy:
-		return ""
-	if card.tag == "shot":
-		return "SHOT!  Keeper dives..."
-	var risk := pitch.box_risk(card.tag)
-	if risk <= 0:
-		return ""
-	return "%s...  %d%% chance they close you down" % [card.display_name, risk]
-
 ## Hold on the gamble, then flash the result, before the screen moves on.
 ## tag = the card played (pass / dribble / cross), so the box drawing can show the right move.
 func _box_moment(gamble: String, events: Array, tag: String = "") -> void:
@@ -643,7 +623,7 @@ func _box_moment(gamble: String, events: Array, tag: String = "") -> void:
 		return
 	box_view.suspense(gamble)
 	await get_tree().create_timer(SettingsState.t(BOX_SUSPENSE)).timeout
-	var result := _box_result(events)
+	var result := Commentary.box_result(events)
 	if result.is_empty():
 		return
 	box_view.flash(result["text"], result["colour"], result["kind"], tag)
@@ -671,81 +651,27 @@ func _long_shot_moment(events: Array) -> void:
 
 ## Your box: play out what just happened, one beat at a time, on the drawing.
 ## (A challenge holds on "TACKLE... 50% to win it" first, like the gamble in their box.)
+## The words come from Commentary; this only decides the timing and who reacts.
 func _our_box_moment(events: Array) -> void:
 	for e in events:
-		match e["type"]:
-			"blocked":
-				our_box_view.flash("BLOCKED!  Chance %d" % e["quality"], GOOD_FLASH, "block")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"challenge":
-				var what: String = "LUNGE" if e["lunge"] else e["card"].to_upper()
-				our_box_view.suspense("%s...  %d%% to win it" % [what, e["chance"]])
-				await get_tree().create_timer(SettingsState.t(BOX_SUSPENSE)).timeout
-			"challenge_won":
-				our_box_view.flash("WON IT!", GOOD_FLASH, "won")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"beaten":
-				our_box_view.flash("BEATEN!", BAD_FLASH, "beaten")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"foul":
-				our_box_view.flash("FOUL!  PENALTY", BAD_FLASH, "foul")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"penalty_kick":
-				## Their penalty. A goal is shown by the "conceded" beat that follows.
-				our_box_view.suspense("PENALTY...  your keeper waits")
-				await get_tree().create_timer(SettingsState.t(BOX_SUSPENSE * PENALTY_SUSPENSE)).timeout
-				if e["result"] == "saved":
-					our_box_view.flash("SAVED!", GOOD_FLASH, "saved")
-					_react_penalty_helpers()
-					await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-				elif e["result"] in ["wide", "over"]:
-					our_box_view.flash("%s!" % e["result"].to_upper(), GOOD_FLASH, e["result"])
-					await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"their_move":
-				our_box_view.flash("THEY %s  +%d" % [e["kind"].to_upper(), e["gain"]], BAD_FLASH, "move", e["kind"])
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"their_move_lost":
-				our_box_view.flash("THEY LOSE IT!", GOOD_FLASH, "won")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"their_shot":
-				our_box_view.suspense("SHOT!  Your keeper dives...")
-				await get_tree().create_timer(SettingsState.t(BOX_SUSPENSE)).timeout
-			"conceded":
-				our_box_view.flash("GOAL FOR THEM", BAD_FLASH, "goal")
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-			"our_save":
-				our_box_view.flash("SAVED!", GOOD_FLASH, "saved")
-				var delay := 0.0
-				for ui in squad_tiles:
-					if ui.player in e["helpers"]:
-						ui.react("SAVED!", delay)          ## they made the difference
-						delay += SettingsState.t(0.25)
-				await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
-
-## What happened in the box, as one big word, plus its kind (for the box drawing).
-func _box_result(events: Array) -> Dictionary:
-	for e in events:
-		match e["type"]:
-			"penalty_kick":
-				if e["result"] == "goal":
-					return {"text": "GOAL!", "colour": Color("f2b233"), "kind": "goal"}
-				if e["result"] == "saved":
-					return {"text": "SAVED!", "colour": Color("e0574a"), "kind": "saved"}
-				return {"text": "%s!" % e["result"].to_upper(), "colour": Color("e0574a"), "kind": e["result"]}
-			"goal":
-				return {"text": "GOAL!", "colour": Color("f2b233"), "kind": "goal"}
-			"box_lost":
-				return {"text": "CLOSED DOWN!", "colour": Color("e0574a"), "kind": "lost"}
-			"box_fouled":
-				return {"text": "FOUL!  PENALTY!", "colour": Color("f2b233"), "kind": "penalty"}
-			"rebound":
-				return {"text": "SAVED... REBOUND!", "colour": Color("f2b233"), "kind": "rebound"}
-			"saved":
-				return {"text": "SAVED", "colour": Color("e0574a"), "kind": "saved"}
-			"quality":
-				return {"text": "+%d!  Chance %d" % [e["gain"], e["quality"]], "colour": Color("7be07b"), "kind": "gain"}
-	return {}
-
+		var wait := Commentary.our_box_suspense(e)
+		if wait != "":
+			our_box_view.suspense(wait)
+			var hold := BOX_SUSPENSE * (PENALTY_SUSPENSE if e["type"] == "penalty_kick" else 1.0)
+			await get_tree().create_timer(SettingsState.t(hold)).timeout
+		var flash := Commentary.our_box_flash(e)
+		if flash.is_empty():
+			continue
+		our_box_view.flash(flash["text"], flash["colour"], flash["kind"], flash["tag"])
+		if e["type"] == "our_save":
+			var delay := 0.0
+			for ui in squad_tiles:
+				if ui.player in e["helpers"]:
+					ui.react("SAVED!", delay)          ## they made the difference
+					delay += SettingsState.t(0.25)
+		elif e["type"] == "penalty_kick" and e["result"] == "saved":
+			_react_penalty_helpers()
+		await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
 
 func refresh_all() -> float:
 	hand.draw_from = draw_view.centre()
@@ -810,141 +736,6 @@ func _show_info(minute: int) -> void:
 			_ordinal(LeagueState.position_of(LeagueState.YOU))]
 	energy_label.text = "Energy %d" % pitch.energy
 		
-func describe(events: Array) -> String:
-	var lines: PackedStringArray = []
-	for e in events:
-		match e["type"]:
-			# --- You attacking ---
-			"build":
-				if not e["helpers"].is_empty():
-					lines.append("   (boosted by %s)" % ", ".join(e["helpers"]))
-				lines.append("%s +%d: build-up %d / %d." % [e["card"], e["power"], e["build"], e["target"]])
-			"carry":
-				lines.append("Momentum carries on: %d towards a press of %d." % [e["build"], e["target"]])
-			"press_changed":
-				lines.append("Their press is now %d (you've built %d)." % [e["target"], e["build"]])
-			"hold_changed":
-				lines.append("Their attack needs holding to %d now (you've held %d)." % [e["target"], e["build"]])
-			"advance":
-				lines.append("Ball moves into %s." % e["zone"])
-			"in_the_box":
-				lines.append("Into the box with a chance of %d." % e["quality"])
-			"quality":
-				lines.append("%s: +%d, chance now %d." % [e["card"], e["gain"], e["quality"]])
-			"box_lost":
-				lines.append("%s... closed down! (%d%% risk) They've got it." % [e["card"], e["risk"]])
-			"box_fouled":
-				lines.append("[color=gold]%s... brought down! PENALTY![/color]" % e["card"])
-			"penalty_kick":
-				var taker: String = "Your" if e["ours"] else "Their"
-				var words := {"goal": "scored!", "saved": "saved!", "wide": "wide!", "over": "over the bar!"}
-				lines.append("%s penalty (%d%% to score)... %s" % [taker, e["score"], words[e["result"]]])
-			"rebound":
-				lines.append("Saved, but it's loose! REBOUND: one more shot from %d." % e["quality"])
-			"basic_shot":
-				lines.append("You hit it... strike quality +%d." % e["roll"])
-			"shot":
-				lines.append("SHOT! Chance %d vs keeper %d..." % [e["quality"], e["save"]])
-			"goal":
-				lines.append("[color=gold][b]GOAL![/b] You've scored %d.[/color]" % e["goals"])
-			"saved":
-				lines.append("Saved.")
-			"turnover":
-				lines.append("Lost the ball in %s. They're attacking." % e["zone"])
-			# --- Them attacking ---
-			"hold":
-				if not e["helpers"].is_empty():
-					lines.append("   (boosted by %s)" % ", ".join(e["helpers"]))
-				lines.append("%s +%d: holding %d / %d." % [e["card"], e["power"], e["build"], e["target"]])
-			"they_advance":
-				lines.append("They move into %s." % e["zone"])
-			"they_break":
-				lines.append("They break into %s." % e["zone"])
-			"they_in_box":
-				lines.append("They're in your box with a chance of %d!" % e["quality"])
-			"blocked":
-				lines.append("%s: their chance down to %d." % [e["card"], e["quality"]])
-			"their_move":
-				lines.append("They %s: +%d, chance now %d." % [e["kind"], e["gain"], e["quality"]])
-			"their_move_lost":
-				lines.append("They try to %s... and lose it!" % e["kind"])
-			"lunge":
-				lines.append("Desperate! A lunge, and %s is gone from your hand." % e["card"].display_name)
-			"challenge":
-				if e["lunge"]:
-					lines.append("Lunge: %d%% to win it..." % e["chance"])
-				else:
-					lines.append("%s! %d%% to win it..." % [e["card"], e["chance"]])
-			"challenge_won":
-				lines.append("Got it!")
-			"beaten":
-				lines.append("Beaten! They go again (+%d)." % e["bonus"])
-			"foul":
-				lines.append("[color=#e04040][b]FOUL! Penalty.[/b][/color]")
-			"their_shot":
-				lines.append("THEY SHOOT! Chance %d vs your keeper %d..." % [e["quality"], e["save"]])
-			"conceded":
-				lines.append("[color=#e04040]Goal for them. (%d conceded)[/color]" % e["conceded"])
-			"our_save":
-				var names := PackedStringArray()
-				for s in e["helpers"]:
-					names.append(s.display_name)
-				if names.is_empty():
-					lines.append("Your keeper saves it!")
-				else:
-					lines.append("Your keeper saves it! %s made the difference." % ", ".join(names))
-			"lucky":
-				var names := PackedStringArray()
-				for s in e["helpers"]:
-					names.append(s.display_name)
-				lines.append("%s's luck made the difference!" % ", ".join(names))
-			"won_ball":
-				lines.append("Won the ball in %s!" % e["zone"])
-			"kick_off":
-				lines.append("Your kick-off.")
-			"kick_off_theirs":
-				lines.append("Their kick-off again. ★ %s" % _boss_text())
-			# --- General ---
-			"retain":
-				lines.append("Kept the ball: +%d energy, drew %d." % [e["energy"], e["drew"]])
-			"ability":
-				lines.append("[color=gold]%s[/color]" % e["text"])
-			"sure_goal":
-				lines.append("It was always going in!")
-			"ran_through":
-				lines.append("Nobody back! They're straight through to your box.")
-			"bonus":
-				lines.append("Overlap: next card +%d." % e["next_bonus"])
-			"drew":
-				lines.append("Drew a card.")
-			"wrong_phase":
-				lines.append("%s does nothing here." % e["card"])
-			"no_energy":
-				lines.append("Not enough energy.")
-			"not_now":
-				lines.append("You can't do that right now.")
-			"full_time":
-				lines.append("[b]FULL TIME![/b]")
-			"stoppage":
-				if e["theirs"]:
-					lines.append("[color=#e04040][b]STOPPAGE TIME![/b] Their last chance: one go to stop it.[/color]")
-				else:
-					lines.append("[color=gold][b]STOPPAGE TIME![/b] One last shot...[/color]")
-			"not_here":
-				lines.append("%s can't be played here." % e["card"])
-			"boss_banned":
-				lines.append("%s is banned this match. ★ %s" % [e["card"], _boss_text()])
-			"no_options":
-				lines.append("No way forward. You're closed down and lose the ball.")
-			"wrong_side":
-				lines.append("%s can't be played right now." % e["card"])
-			"lumped":
-				lines.append("Lumped it clear! They restart from %s." % e["zone"])
-			"coach":
-				var again := "" if e["times"] == 1 else " (×%d)" % e["times"]
-				lines.append("%s: +%d coins%s" % [e["name"], e["coins"], again])
-	return "\n".join(lines)
-	
 ## Show a message: the last line as the big headline, every line added to the log with the minute.
 ## log_it = false for things that didn't really happen (e.g. "can't play that card").
 ## minute = the minute to stamp in the log (-1 = the clock now).

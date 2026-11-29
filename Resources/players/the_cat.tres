@@ -12,6 +12,6 @@ metadata/_custom_type_script = "uid://haw1djk8jn7y"
 script = ExtResource("1_602mr")
 display_name = "The Cat"
 description = "Their shots 10% less likely to go in"
-boosts_type = "goalkeeper"
 ability = SubResource("Resource_602mr")
+badge_type = "goalkeeper"
 metadata/_custom_type_script = "uid://b8dxl7yvw3hj"
