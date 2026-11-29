@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://dl0gu0f31klrw"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/player_card.gd" id="1_408ee"]
+[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_408ee"]
 [ext_resource type="Script" uid="uid://dij4fetrjutw0" path="res://Scripts/abilities/penalty_saver_ability.gd" id="1_fh72e"]
 
 [sub_resource type="Resource" id="Resource_fh72e"]

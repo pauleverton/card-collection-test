@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dvmtg6qomn2ua"]
 
-[ext_resource type="Script" uid="uid://hu30b0jfgl6p" path="res://Scripts/transfer_window_screen.gd" id="1_5q1py"]
+[ext_resource type="Script" uid="uid://hu30b0jfgl6p" path="res://Scripts/screen/transfer_window_screen.gd" id="1_5q1py"]
 
 [node name="TransferWindowScreen" type="Control" unique_id=988480752]
 layout_mode = 3

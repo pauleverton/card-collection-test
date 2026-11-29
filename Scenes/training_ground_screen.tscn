@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cljcgtdgskueu"]
 
-[ext_resource type="Script" uid="uid://bsrr2222sguic" path="res://Scripts/training_ground_screen.gd" id="1_t4vqm"]
+[ext_resource type="Script" uid="uid://bsrr2222sguic" path="res://Scripts/screen/training_ground_screen.gd" id="1_t4vqm"]
 
 [node name="TrainingGroundScreen" type="Control" unique_id=178019034]
 layout_mode = 3

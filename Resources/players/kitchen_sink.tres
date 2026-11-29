@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://bk6osctcctvox"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/player_card.gd" id="1_1408l"]
+[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_1408l"]
 [ext_resource type="Script" uid="uid://j7dhnr7qavi4" path="res://Scripts/abilities/kitchen_sink_ability.gd" id="1_w0qc1"]
 
 [sub_resource type="Resource" id="Resource_w0qc1"]

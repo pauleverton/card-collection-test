@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://be6vqq6mjjlu3"]
 
-[ext_resource type="Script" uid="uid://duroldgmw8h57" path="res://Scripts/profile_screen.gd" id="1_q85x1"]
+[ext_resource type="Script" uid="uid://duroldgmw8h57" path="res://Scripts/screen/profile_screen.gd" id="1_q85x1"]
 
 [node name="ProfileScreen" type="Control" unique_id=405859822]
 layout_mode = 3

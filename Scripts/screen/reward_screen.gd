@@ -4,7 +4,7 @@ extends Control
 ## Everything is built in code; the scene is just this root node.
 
 const CARD_UI := preload("res://Scenes/action_card_view.tscn")
-const CARD_SCRIPT := preload("res://Scripts/action_card_view.gd")   ## for its TYPE_COLOURS
+const CARD_SCRIPT := preload("res://Scripts/cards/action_card_view.gd")   ## for its TYPE_COLOURS
 const BACKGROUND := Color("14211a")
 const GOLD := Color("f2c14e")
 const GREY := Color("9fb09f")

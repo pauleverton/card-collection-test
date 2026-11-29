@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CoachCard" format=3 uid="uid://rxu5i7kv7w3f"]
 
 [ext_resource type="Script" uid="uid://dij4fetrjutw0" path="res://Scripts/abilities/penalty_saver_ability.gd" id="1_0kg2s"]
-[ext_resource type="Script" uid="uid://sjnhfn1ce2g3" path="res://Scripts/coach_card.gd" id="1_g5b5s"]
+[ext_resource type="Script" uid="uid://sjnhfn1ce2g3" path="res://Scripts/staff/coach_card.gd" id="1_g5b5s"]
 
 [sub_resource type="Resource" id="Resource_r07a2"]
 script = ExtResource("1_0kg2s")

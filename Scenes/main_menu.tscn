@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://c1ikq7hlp47qr"]
 
-[ext_resource type="Script" uid="uid://ch7jx5j3yub7a" path="res://Scripts/main_menu.gd" id="1_48xlc"]
+[ext_resource type="Script" uid="uid://ch7jx5j3yub7a" path="res://Scripts/screen/main_menu.gd" id="1_48xlc"]
 [ext_resource type="Texture2D" uid="uid://cpjk38edhrfh2" path="res://Images+themes/background.jpg" id="2_1ehe0"]
 
 [node name="Node2D" type="Node2D" unique_id=149288371]

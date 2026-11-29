@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cwij6jp1ewvsf"]
 
-[ext_resource type="Script" uid="uid://c66jdgnffljvd" path="res://Scripts/hub_screen.gd" id="1_17vlq"]
+[ext_resource type="Script" uid="uid://c66jdgnffljvd" path="res://Scripts/screen/hub_screen.gd" id="1_17vlq"]
 
 [node name="HubScreen" type="Control" unique_id=620040120]
 layout_mode = 3

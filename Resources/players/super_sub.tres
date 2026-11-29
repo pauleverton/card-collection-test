@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://bi5ejbpcefvf3"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/player_card.gd" id="1_3tq28"]
+[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_3tq28"]
 [ext_resource type="Script" uid="uid://cteov85as3j12" path="res://Scripts/abilities/super_sub_ability.gd" id="1_50ary"]
 
 [sub_resource type="Resource" id="Resource_50ary"]

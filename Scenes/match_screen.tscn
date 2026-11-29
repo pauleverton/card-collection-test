@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://1wskr7vxkrbn"]
 
-[ext_resource type="Script" uid="uid://bcefkpn30hf4u" path="res://Scripts/match_screen.gd" id="1_q5qwi"]
+[ext_resource type="Script" uid="uid://bcefkpn30hf4u" path="res://Scripts/match/match_screen.gd" id="1_q5qwi"]
 [ext_resource type="PackedScene" uid="uid://cwu28l4omivta" path="res://Scenes/hand_view.tscn" id="2_inwtk"]
-[ext_resource type="Script" uid="uid://b2oocq28vdoul" path="res://Scripts/pitch_view.gd" id="3_8am4k"]
+[ext_resource type="Script" uid="uid://b2oocq28vdoul" path="res://Scripts/match/views/pitch_view.gd" id="3_8am4k"]
 
 [node name="MatchSlice" type="Control" unique_id=417129108]
 layout_mode = 3

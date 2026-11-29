@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://iqrmjmmnr24q"]
 
-[ext_resource type="Script" uid="uid://u3g2h58n5v6b" path="res://Scripts/team_sheet_screen.gd" id="1_oaxbw"]
+[ext_resource type="Script" uid="uid://u3g2h58n5v6b" path="res://Scripts/screen/team_sheet_screen.gd" id="1_oaxbw"]
 
 [node name="TeamSheetScreen" type="Control" unique_id=1117554733]
 layout_mode = 3
