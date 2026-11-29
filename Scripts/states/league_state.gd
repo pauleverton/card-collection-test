@@ -66,14 +66,14 @@ var round_results: Array = []
 ## (so selling and buying a player back doesn't reset their count). Cleared by start_season().
 var appearances_used := {}
 
-func appearances_left(p: PlayerCard) -> int:
+func appearances_left(p: StaffCard) -> int:
 	return maxi(p.max_appearances() - appearances_used.get(p.resource_path, 0), 0)
 
-func use_appearance(p: PlayerCard) -> void:
+func use_appearance(p: StaffCard) -> void:
 	appearances_used[p.resource_path] = appearances_used.get(p.resource_path, 0) + 1
 	
 ## A rest day: give one used game back (never more than his maximum).
-func give_appearance(p: PlayerCard) -> void:
+func give_appearance(p: StaffCard) -> void:
 	appearances_used[p.resource_path] = maxi(appearances_used.get(p.resource_path, 0) - 1, 0)
 
 ## Simulated matches: each side gets SIM_CHANCES chances, each scoring with

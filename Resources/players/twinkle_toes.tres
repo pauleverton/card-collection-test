@@ -1,13 +1,17 @@
-[gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://bd2nq1s1l2m7g"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://bd2nq1s1l2m7g"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_oak6u"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_wrms5"]
+[ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="2_n3l0v"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_f7n6x"]
+
+[sub_resource type="Resource" id="Resource_h300q"]
+script = ExtResource("2_n3l0v")
+boosts_tags = "dribble"
+bonus = 20
 
 [resource]
-script = ExtResource("1_oak6u")
-bonus = 20
+script = ExtResource("3_f7n6x")
 display_name = "Twinkle Toes"
 description = "Dribbling +20"
-rarity = "uncommon"
-boosts_tags = "dribble"
 badge_type = "move"
-metadata/_custom_type_script = "uid://b8dxl7yvw3hj"
+abilities = Array[ExtResource("1_wrms5")]([SubResource("Resource_h300q")])

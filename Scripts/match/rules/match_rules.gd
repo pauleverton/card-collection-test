@@ -173,9 +173,9 @@ func boss_bans(card: ActionCard) -> bool: return StackingRules.boss_bans(self, c
 func card_chance(card: ActionCard, include_staff: bool = true) -> float: return StackingRules.card_chance(self, card, include_staff)
 
 func power_of(card: ActionCard) -> int:
-	var triggers := 1 + RunState.retriggers_for_card(card)
-	var flat := (card.base_value + RunState.squad_bonus(card)) * triggers + next_bonus
-	var mult := pow(RunState.squad_multiplier(card), triggers)
+	var triggers := 1 + StackingRules.card_repeats(self, card)
+	var flat := (card.base_value + StackingRules.card_bonus(self, card)) * triggers + next_bonus
+	var mult := pow(StackingRules.card_multiplier(self, card), triggers)
 	for e in StackingRules.active_effects(self):
 		mult *= e.power_multiplier(self, card)      ## e.g. Gegenpress
 	return roundi(flat * mult)
@@ -383,7 +383,7 @@ func _attempt_move(card: ActionCard, events: Array) -> void:
 	next_bonus = 0
 	build += power
 	events.append({"type": "build", "card": card.display_name, "power": power,
-			"build": build, "target": target, "helpers": RunState.squad_helpers(card)})
+			"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
 	_break_through(events)
 
 ## Break through as many zones as the build-up allows; any overflow carries on.
@@ -446,7 +446,7 @@ func _recheck_press(events: Array) -> void:
 func _score_goal(events: Array) -> void:
 	goals += 1
 	events.append({"type": "goal", "goals": goals})
-	fire_coaches("on_goal", events)
+	events.append_array(StackingRules.coins_for_goal(self))
 	zone = 2
 	_start_their_possession(events)
 
@@ -472,7 +472,7 @@ func _defend_build_up(card: ActionCard, events: Array) -> void:
 			next_bonus = 0
 			build += power
 			events.append({"type": "hold", "card": card.display_name, "power": power,
-					"build": build, "target": target, "helpers": RunState.squad_helpers(card)})
+					"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
 			if build >= target:
 				_win_ball(events)
 		_:
@@ -630,13 +630,6 @@ func coins_earned() -> int:
 		total += part["amount"]
 	return total
 
-## Fire every coach whose effect happens at this moment, plus any retriggers of it.
-func fire_coaches(when: String, events: Array) -> void:
-	for c in RunState.coaches_for(when):
-		var times := 1 + RunState.retriggers_for_type(c.category)
-		bonus_coins += c.coins * times
-		events.append({"type": "coach", "name": c.display_name,
-				"coins": c.coins * times, "times": times})
 
 # ---------- Debug only ----------
 
@@ -647,7 +640,7 @@ func debug_goal() -> Array:
 	zone = 2
 	_start_their_possession(events)
 	ClockRules.tick_clock(self, events)
-	fire_coaches("on_goal",events)
+	events.append_array(StackingRules.coins_for_goal(self))
 	return events
 
 func debug_concede() -> Array:

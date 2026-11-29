@@ -1,18 +1,18 @@
-[gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://dl0gu0f31klrw"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://dl0gu0f31klrw"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_408ee"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_f5xno"]
 [ext_resource type="Script" uid="uid://dij4fetrjutw0" path="res://Scripts/abilities/penalty_saver_ability.gd" id="1_fh72e"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_4fscy"]
 
-[sub_resource type="Resource" id="Resource_fh72e"]
+[sub_resource type="Resource" id="Resource_ok8fd"]
 script = ExtResource("1_fh72e")
 save_percent = 25
 metadata/_custom_type_script = "uid://dij4fetrjutw0"
 
 [resource]
-script = ExtResource("1_408ee")
+script = ExtResource("3_4fscy")
 display_name = "Penalty King"
 description = "Saves 25% of penalties"
 rarity = "uncommon"
-ability = SubResource("Resource_fh72e")
 badge_type = "goalkeeper"
-metadata/_custom_type_script = "uid://b8dxl7yvw3hj"
+abilities = Array[ExtResource("1_f5xno")]([SubResource("Resource_ok8fd")])

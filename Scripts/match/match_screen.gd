@@ -128,7 +128,7 @@ func _drop_roulette() -> void:
 	await get_tree().process_frame       ## let the tiles get their size first (for the pop)
 	_say("Who misses out?")
 	## In the spin: player tiles that weren't already switched off for another reason.
-	var tiles := squad_tiles.filter(func(t): return t.player is PlayerCard \
+	var tiles := squad_tiles.filter(func(t): return t.player.is_player() \
 			and (not RunState.switched_off.has(t.player) or pitch.dropped.has(t.player)))
 	for loser in pitch.dropped:
 		var target := -1
@@ -166,6 +166,7 @@ func play_card(card: ActionCard) -> void:
 	if busy: return
 	var gamble := Commentary.gamble_text(pitch, card)   ## worked out BEFORE the card changes the risk
 	var was_in_our_box := pitch.in_our_box()
+	var pops := _boost_pops(card)    ## also BEFORE: the card may move the ball out of a boost's zone
 	var events := pitch.play(card)
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
@@ -176,23 +177,9 @@ func play_card(card: ActionCard) -> void:
 	get_tree().create_timer(fly_time).timeout.connect(_update_piles)
 	hand.modulate = Color(1, 1, 1, 0.4)    ## dim the hand while this play resolves
 	var delay := 0.0
-	## Players react once per trigger; a coach shouts "Again!" between rounds.
-	var triggers := 1 + RunState.retriggers_for_card(card)
-	var again_uis := []
-	for ui in squad_tiles:
-		if ui.player is CoachCard and ui.player.applies_to(card) \
-				and not RunState.switched_off.has(ui.player):
-			for i in ui.player.retriggers:
-				again_uis.append(ui)
-	for t in triggers:
-		for ui in squad_tiles:
-			if ui.player is PlayerCard and ui.player.affects(card) \
-					and not RunState.switched_off.has(ui.player):
-				ui.react(ui.player.effect_label(), delay)
-				delay += SettingsState.t(0.25)
-		if t < triggers - 1:
-			again_uis[t].react("Again!", delay)
-			delay += SettingsState.t(0.35)
+	for pop in pops:
+		pop[0].react(pop[1], delay)
+		delay += SettingsState.t(pop[2])
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout   ## let the squad reactions finish first
 	await _box_moment(gamble, events, card.tag)
@@ -215,6 +202,24 @@ func _on_shoot() -> void:
 	await _box_moment(gamble, events)
 	_after_action(events)
 
+## The squad's pops for a card: everyone who boosts it, once for every time the card counts,
+## with an "Again!" from whoever repeats it between rounds. [[tile, text, pause], ...]
+func _boost_pops(card: ActionCard) -> Array:
+	var triggers := 1 + StackingRules.card_repeats(pitch, card)
+	var again_uis := []
+	for ui in squad_tiles:
+		for i in StackingRules.card_repeats_from(pitch, ui.player, card):
+			again_uis.append(ui)
+	var pops := []
+	for t in triggers:
+		for ui in squad_tiles:
+			var label := StackingRules.boost_label(pitch, ui.player, card)
+			if label != "":
+				pops.append([ui, label, 0.25])
+		if t < triggers - 1 and t < again_uis.size():   ## (a boss's repeat has no tile to shout)
+			pops.append([again_uis[t], "Again!", 0.35])
+	return pops
+
 ## Your keeper saved their penalty: the staff who helped pop, like The Wall's "+10".
 ## A keeper who sets the save % shouts "SAVED!"; a helper who adds to it shows his "+5%".
 func _react_penalty_helpers() -> void:
@@ -222,9 +227,12 @@ func _react_penalty_helpers() -> void:
 	var delay := 0.0
 	for ui in squad_tiles:
 		if ui.player in helpers:
-			var ability: Ability = ui.player.ability
-			var sets_it: bool = ability.penalty_save_percent(pitch) > PenaltyRules.PEN_SAVE
-			ui.react("SAVED!" if sets_it else "+%d%%" % ability.penalty_save_bonus(pitch), delay)
+			var sets_it := false
+			var bonus := 0
+			for a in ui.player.active_abilities(pitch):
+				sets_it = sets_it or a.penalty_save_percent(pitch) > PenaltyRules.PEN_SAVE
+				bonus += a.penalty_save_bonus(pitch)
+			ui.react("SAVED!" if sets_it else "+%d%%" % bonus, delay)
 			delay += SettingsState.t(0.25)
 
 ## Your penalty: a longer moment of suspense, then the result on the box drawing.
@@ -578,7 +586,7 @@ func _add_squad_tile(staff: StaffCard) -> void:
 	if RunState.switched_off.has(staff) and not pitch.dropped.has(staff):
 		tile.modulate = Color(0.45, 0.45, 0.45)   ## switched off by the boss this match
 	squad_bar.add_child(tile)
-	if staff is PlayerCard and _dugout_heading != null:
+	if staff.is_player() and _dugout_heading != null:
 		squad_bar.move_child(tile, _dugout_heading.get_index())   ## players stay above the dugout
 	squad_tiles.append(tile)
 

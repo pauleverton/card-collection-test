@@ -1,70 +1,82 @@
 @tool
 class_name StaffCard
 extends Resource
-## Everything players and coaches have in common.
+## A player or a member of the management team: WHO they are. Everything they DO is in their
+## Abilities (see Scripts/abilities/ability.gd): card boosts, repeats, coins, energy, luck...
+## Each ability has its own "when" (from a minute, a score, some zones), so a staff member with
+## two effects that switch on at different times gets two abilities.
+## Players: 7 owned, 3 picked per match, a limited number of games a season.
+## Management: 2 owned, always play, no games limit.
 
 @export var display_name: String = ""
 @export_multiline var description: String = ""
+@export_enum("player", "management") var role: String = "player":
+	set(value):
+		role = value
+		notify_property_list_changed()   ## shows or hides Appearances in the Inspector
 @export_enum("common","uncommon","rare","special") var rarity: String = "common"
-## Which cards (and, for coaches, which coach effects) this one cares about.
-@export var boosts_type: String = "any"
-@export var boosts_tags: String = "any"
-## Optional special ability (see Scripts/abilities/ability.gd). Empty = none.
-@export var ability: Ability
-
-## The card type his badge shows. "auto" = what he boosts (or a coach's category).
-## Set it by hand for anyone who only has an ability or boosts a tag (Super Sub = attacking,
-## Twinkle Toes = move). Only changes the badge, never the numbers.
-@export var badge_type: String = "auto"
-## Optional artwork (players and coaches). Empty = the tile shows his initials instead.
+## The card-type badge on his tile ("none" = no badge). Only the badge: it changes no numbers.
+## Bosses also look at it (Tiki-Taka switches off everyone with a defending badge), and so
+## does "Repeat staff" (e.g. the Assistant Manager repeats staff with an attacking badge).
+@export var badge_type: String = "none"
+## Games this player can play per season. 0 = use DEFAULT_APPEARANCES
+## (the dial that moves every ordinary player at once). Players only.
+@export var appearances: int = 0
+## What he does. Most staff need one; add a second when an effect needs a different "when".
+@export var abilities: Array[Ability] = []
+## Optional artwork. Empty = the tile shows his initials instead.
 @export var art: Texture2D
 
+const DEFAULT_APPEARANCES := 3
 const WHEN_WORDS := {"any": "any score", "winning": "when winning", "drawing": "when drawing",
 		"losing": "when losing", "not_winning": "when not winning", "not_losing": "when not losing"}
 
+func is_player() -> bool:
+	return role == "player"
+
+func is_management() -> bool:
+	return role == "management"
+
+func max_appearances() -> int:
+	return appearances if appearances > 0 else DEFAULT_APPEARANCES
+
 ## The type his badge shows ("" = no badge).
 func shown_type() -> String:
-	if badge_type != "auto":
-		return badge_type
-	if boosts_type != "any":
-		return boosts_type
-	return ""
+	return "" if badge_type == "none" else badge_type
 
-## "FROM 75'" for an ability that switches on later in the match ("" if it's on from kick-off).
+## His abilities that are switched on right now (empty slots skipped).
+func active_abilities(m: MatchRules) -> Array:
+	return abilities.filter(func(a): return a != null and a.is_active(m))
+
+## The ability whose on/off state his match tile shows: the first one with a "when"
+## (a minute, a score or some zones). null = always on, so no chip.
+func chip_ability() -> Ability:
+	for a in abilities:
+		if a != null and a.has_conditions():
+			return a
+	return null
+
+## The first ability that switches on at a minute (for the clock line), or null.
+func timed_ability() -> Ability:
+	for a in abilities:
+		if a != null and a.active_from_minute > 0:
+			return a
+	return null
+
+## "FROM 75'" for someone who switches on later in the match ("" if on from kick-off).
 func timed_text() -> String:
-	if ability == null or ability.active_from_minute <= 0:
-		return ""
-	return "FROM %d'" % ability.active_from_minute
+	var a := timed_ability()
+	return "" if a == null else "FROM %d'" % a.active_from_minute
 
 ## "any score", "when losing" … for that ability.
 func when_text() -> String:
-	return WHEN_WORDS.get(ability.when_score, "") if ability != null else ""
+	var a := timed_ability()
+	return "" if a == null else WHEN_WORDS.get(a.when_score, "")
 
-## Does this match a card/effect type? ("attacking", "defending", …)
-func applies_to_type(type: String) -> bool:
-	return boosts_type == "any" or boosts_type == type
-
-## Does this care about this card at all? (type and tag filters)
-func applies_to(card: ActionCard) -> bool:
-	if not applies_to_type(card.card_type):
-		return false
-	return boosts_tags == "any" or card.tag == boosts_tags
-
-## Overridden by PlayerCard and CoachCard.
-func affects(_card: ActionCard) -> bool:
-	return false
-
-func effect_label() -> String:
-	return ""
-
-## Dropdowns built from the same lists as the cards, plus "any".
+## Dropdown for the badge, from the same list as the cards; Appearances hidden for management.
 func _validate_property(property: Dictionary) -> void:
-	if property.name == "boosts_tags":
+	if property.name == "badge_type":
 		property.hint = PROPERTY_HINT_ENUM
-		property.hint_string = ",".join(["any"] + CardTags.TAGS)
-	elif property.name == "boosts_type":
-		property.hint = PROPERTY_HINT_ENUM
-		property.hint_string = ",".join(["any"] + CardTags.TYPES)
-	elif property.name == "badge_type":
-		property.hint = PROPERTY_HINT_ENUM
-		property.hint_string = ",".join(["auto"] + CardTags.TYPES)
+		property.hint_string = ",".join(["none"] + CardTags.TYPES)
+	elif property.name == "appearances" and role == "management":
+		property.usage = PROPERTY_USAGE_NO_EDITOR

@@ -96,7 +96,7 @@ static func _fill(note: Dictionary, player_name: String) -> Dictionary:
 	return filled
 
 ## A player you own (by file name) who still has games left, or null.
-static func _owned_player(file_name: String) -> PlayerCard:
+static func _owned_player(file_name: String) -> StaffCard:
 	for p in RunState.players():
 		if p.resource_path.get_file().get_basename() == file_name and LeagueState.appearances_left(p) > 0:
 			return p

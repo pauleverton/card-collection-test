@@ -1,9 +1,10 @@
-[gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://bk6osctcctvox"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://bk6osctcctvox"]
 
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_1408l"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_lfa7b"]
 [ext_resource type="Script" uid="uid://j7dhnr7qavi4" path="res://Scripts/abilities/kitchen_sink_ability.gd" id="1_w0qc1"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_v4d3h"]
 
-[sub_resource type="Resource" id="Resource_w0qc1"]
+[sub_resource type="Resource" id="Resource_go6mb"]
 script = ExtResource("1_w0qc1")
 press_factor = 0.5
 active_from_minute = 60
@@ -13,10 +14,9 @@ off_text = "{name}: we're back in it, back into shape."
 metadata/_custom_type_script = "uid://j7dhnr7qavi4"
 
 [resource]
-script = ExtResource("1_1408l")
+script = ExtResource("3_v4d3h")
 display_name = "Kitchen Sink"
 description = "All out attack from '60, with no defence"
 rarity = "rare"
-ability = SubResource("Resource_w0qc1")
 badge_type = "attacking"
-metadata/_custom_type_script = "uid://b8dxl7yvw3hj"
+abilities = Array[ExtResource("1_lfa7b")]([SubResource("Resource_go6mb")])

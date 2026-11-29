@@ -216,8 +216,8 @@ func _fill_row(row: HBoxContainer, staff: Array, places: int, label: String, edg
 
 ## The row and slot a member of staff sits in (null if there's no slot for him).
 func _slot_of(s: StaffCard) -> Control:
-	var row := coaches_row if s is CoachCard else players_row
-	var list := RunState.coaches() if s is CoachCard else RunState.players()
+	var row := coaches_row if s.is_management() else players_row
+	var list := RunState.coaches() if s.is_management() else RunState.players()
 	var index := list.find(s)
 	if index < 0 or index >= row.get_child_count():
 		return null
@@ -229,7 +229,7 @@ func _buy(s: StaffCard, free: bool, report: Button) -> void:
 	if busy:
 		return
 	if RunState.squad_full_for(s):
-		message_label.text = "No %s slot free: sell someone first" % ("coach" if s is CoachCard else "player")
+		message_label.text = "No %s slot free: sell someone first" % ("coach" if s.is_management() else "player")
 		return
 	var cost := 0 if free else RunState.staff_price(s)
 	if not CoinState.can_afford(cost):
@@ -244,7 +244,7 @@ func _buy(s: StaffCard, free: bool, report: Button) -> void:
 	message_label.text = "Signed: %s" % s.display_name
 	coins_label.text = "%d coins" % CoinState.coins
 	busy = true
-	await _pull_off(report, FREE_GREEN if free else (COACH_BLUE if s is CoachCard else PIN_RED), _slot_of(s))
+	await _pull_off(report, FREE_GREEN if free else (COACH_BLUE if s.is_management() else PIN_RED), _slot_of(s))
 	busy = false
 	_refresh_squad()
 	_flash_new_tile(s)
@@ -500,7 +500,7 @@ func _add_scrap(slot: Control) -> void:
 ## his card-type badge, games a season and rarity; the price tag (or FREE) hangs off the corner.
 ## Players are on cream paper (red pin, green for free agents); coaches on blue lined index cards.
 func _report(s: StaffCard, free: bool) -> Button:
-	var coach := s is CoachCard
+	var coach := s.is_management()
 	var accent := FREE_GREEN if free else (COACH_BLUE if coach else INK)
 	var button := _paper_button(REPORT_SIZE, COACH_PAPER if coach else PAPER)
 	if coach:
@@ -537,7 +537,7 @@ func _report(s: StaffCard, free: bool) -> Button:
 	facts.alignment = BoxContainer.ALIGNMENT_CENTER
 	facts.add_theme_constant_override("separation", 6)
 	footer.add_child(facts)
-	if s is PlayerCard:
+	if s.is_player():
 		var games: int = s.max_appearances()
 		facts.add_child(_text("%s  %d games a season" % ["●".repeat(games), games], null, 14, SOFT))
 	var colour: Color = RARITY_COLOURS.get(s.rarity, SOFT)
@@ -563,7 +563,7 @@ func _timed_line(s: StaffCard, clock: Color, ink: Color, soft: Color, font_size:
 	row.add_child(TypeIcon.make("clock", icon_size, false, clock))
 	if short:
 		var when := s.when_text().replace("when ", "").to_upper()
-		row.add_child(_text("%d' · %s" % [s.ability.active_from_minute, when], null, font_size, ink))
+		row.add_child(_text("%d' · %s" % [s.timed_ability().active_from_minute, when], null, font_size, ink))
 	else:
 		row.add_child(_text(s.timed_text(), null, font_size, ink))
 		row.add_child(_text("·  " + s.when_text(), null, font_size, soft))
@@ -622,7 +622,7 @@ func _owned_tile(s: StaffCard, edge: Color) -> Button:
 	var bottom := HBoxContainer.new()
 	box.add_child(bottom)
 	var games := _text("", null, 12, Color("8fa190"))
-	if s is PlayerCard:
+	if s.is_player():
 		games.text = "●".repeat(s.max_appearances())
 	games.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(games)

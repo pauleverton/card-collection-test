@@ -161,7 +161,7 @@ func _show_team() -> void:
 		bench_row.add_child(_empty_place())
 	status_label.text = _status_text()
 
-func _add_bench_card(p: PlayerCard) -> void:
+func _add_bench_card(p: StaffCard) -> void:
 	var ui = PLAYER_UI.instantiate()
 	bench_row.add_child(ui)               ## add first: the tile's _ready sets its own size
 	ui.setup(p)

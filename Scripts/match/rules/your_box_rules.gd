@@ -109,9 +109,8 @@ static func their_shot_chance(m: MatchRules, q: int, include_staff: bool = true)
 
 ## Your staff who make their shots worse right now (The Cat...).
 static func shot_helpers(m: MatchRules) -> Array:
-	return RunState.active_squad().filter(func(s): return s.ability != null \
-			and s.ability.is_active(m) \
-			and (s.ability.their_shot_bonus(m) < 0 or s.ability.their_shot_multiplier(m) < 1.0))
+	return StackingRules.staff_where(m, func(a): return a.their_shot_bonus(m) < 0 \
+			or a.their_shot_multiplier(m) < 1.0)
 
 # ---------- What happens ----------
 

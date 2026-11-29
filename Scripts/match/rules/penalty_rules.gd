@@ -43,13 +43,8 @@ static func penalty_save_bonus(m: MatchRules) -> int:
 ## Your staff whose abilities are helping your keeper with their penalties right now
 ## (so the screen can make their tiles react to a save).
 static func penalty_helpers(m: MatchRules) -> Array:
-	var list: Array = []
-	for s in RunState.active_squad():
-		if s.ability == null or not s.ability.is_active(m):
-			continue
-		if s.ability.penalty_save_percent(m) > PEN_SAVE or s.ability.penalty_save_bonus(m) > 0:
-			list.append(s)
-	return list
+	return StackingRules.staff_where(m, func(a): return a.penalty_save_percent(m) > PEN_SAVE \
+			or a.penalty_save_bonus(m) > 0)
 
 # ---------- What happens ----------
 

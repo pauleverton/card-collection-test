@@ -2,14 +2,29 @@
 class_name EffectRules
 extends Ability
 ## The general-purpose effect: every simple effect is a setting here. Used by bosses
-## (Resources/boss_effects/) AND in players' and management's Ability slot. Set just the one(s)
+## (Resources/boss_effects/) AND in players' and management's Abilities. Set just the one(s)
 ## you want; the rest stay at "no change". Only an effect that needs real logic gets its own script.
+## Every setting obeys the "when" above it (Active From Minute, When Score, Active Zones).
 
 @export_group("Cards")
 @export var banned_tag: String = "none"            ## "none" = no card banned
 @export var power_in_your_half: float = 1.0        ## your box + your half (0.5 = half power)
 @export var power_in_attacking_half: float = 1.0   ## their half + their box (1.25 = +25%)
 @export var card_chance_multiplier: float = 1.0    ## luck: long shots, penalty saves, rebounds (2.0 = double)
+
+@export_group("Card boost")
+## Which cards get the boost: both must match ("any" = all).
+@export var boosts_type: String = "any"
+@export var boosts_tags: String = "any"
+@export var bonus: int = 0                         ## added to the card's value (+10)
+@export var multiplier: float = 1.0                ## then multiplied (2.0 = double)
+@export var repeats: int = 0                       ## extra times the card counts (1 = twice, 2 = three times)
+
+@export_group("Staff and coins")
+## Repeat OTHER staff: their card boosts and coins count again ("none" = nobody, "any" = everyone).
+@export var repeat_staff_badge: String = "none"
+@export var repeat_staff_times: int = 0            ## how many extra times (2 = their effect counts three times)
+@export var coins_per_goal: int = 0
 
 @export_group("Energy and clock")
 @export var energy_boost: int = 0                  ## extra energy each possession
@@ -41,6 +56,30 @@ func power_multiplier(m: MatchRules, _card: ActionCard) -> float:
 
 func chance_multiplier(_m: MatchRules, _card: ActionCard) -> float:
 	return card_chance_multiplier
+
+## Does the card boost apply to this card? (Boosts Type and Boosts Tags both match.)
+func boosts(card: ActionCard) -> bool:
+	return (boosts_type == "any" or card.card_type == boosts_type) \
+			and (boosts_tags == "any" or card.tag == boosts_tags)
+
+func card_bonus(_m: MatchRules, card: ActionCard) -> int:
+	return bonus if boosts(card) else 0
+
+func card_multiplier(_m: MatchRules, card: ActionCard) -> float:
+	return multiplier if boosts(card) else 1.0
+
+func card_repeats(_m: MatchRules, card: ActionCard) -> int:
+	return repeats if boosts(card) else 0
+
+func repeats_of(_m: MatchRules, staff: StaffCard) -> int:
+	if repeat_staff_badge == "none" or staff.abilities.has(self):
+		return 0                           ## nobody, or it's his own ability
+	if repeat_staff_badge == "any" or staff.shown_type() == repeat_staff_badge:
+		return repeat_staff_times
+	return 0
+
+func coins_on_goal(_m: MatchRules) -> int:
+	return coins_per_goal
 
 func energy_bonus(_m: MatchRules) -> int:
 	return energy_boost
@@ -74,7 +113,7 @@ func staff_counts(_m: MatchRules, staff: StaffCard) -> bool:
 		"defensive":
 			return staff.shown_type() != "defending"   ## whoever shows a defending badge
 		"coaches":
-			return not staff is CoachCard
+			return not staff.is_management()
 	return true
 
 func players_allowed(_m: MatchRules) -> int:
@@ -83,8 +122,17 @@ func players_allowed(_m: MatchRules) -> int:
 func win_margin(_m: MatchRules) -> int:
 	return win_by_at_least
 
-## Turns banned_tag into a dropdown from CardTags (plus "none"), like on the cards.
+## Dropdowns built from the same lists as the cards.
 func _validate_property(property: Dictionary) -> void:
 	if property.name == "banned_tag":
 		property.hint = PROPERTY_HINT_ENUM
 		property.hint_string = ",".join(["none"] + CardTags.TAGS)
+	elif property.name == "boosts_type":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = ",".join(["any"] + CardTags.TYPES)
+	elif property.name == "boosts_tags":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = ",".join(["any"] + CardTags.TAGS)
+	elif property.name == "repeat_staff_badge":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = ",".join(["none", "any"] + CardTags.TYPES)

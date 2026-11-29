@@ -12,7 +12,7 @@ func _ready() -> void:
 func setup(data: StaffCard) -> void:
 	player = data
 	text = "%s\n%s" % [data.display_name, data.description]
-	modulate = Color(0.8, 1.0, 1.3) if data is CoachCard else Color(1.3, 1.15, 0.8)
+	modulate = Color(0.8, 1.0, 1.3) if data.is_management() else Color(1.3, 1.15, 0.8)
 
 ## Pop + wiggle, then float the bonus number. `delay` lets several players go in turn.
 ## Every length goes through SettingsState.t(), so the game-speed setting controls it.

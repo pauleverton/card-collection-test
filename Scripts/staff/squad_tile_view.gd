@@ -2,7 +2,7 @@ class_name SquadTileView
 extends Control
 ## One member of the matchday squad, in the column down the left of the match screen.
 ##   Players: cream card, gold edge, initials (until there's artwork), name, what they do,
-##            an ability chip (special players only) and games left this season.
+##            an on/off chip (only for abilities that switch on and off) and games left.
 ##   Coaches: navy card, blue edge, name, what they do.
 ## Display only. react() is the pop + floating number when the player helps a card.
 ## The visible card is a child of this plain Control, so it can scale and tilt freely
@@ -37,7 +37,7 @@ var _pips: Label
 
 func setup(data: StaffCard) -> void:
 	player = data
-	var is_coach := data is CoachCard
+	var is_coach := data.is_management()
 	custom_minimum_size.y = COACH_HEIGHT if is_coach else PLAYER_HEIGHT
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_card)
@@ -68,7 +68,7 @@ func setup(data: StaffCard) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	text.add_child(bottom)
-	if data.ability != null:
+	if data.chip_ability() != null:     ## only for someone who switches on and off
 		_chip_box = PanelContainer.new()
 		_chip = _label("", 12, Color.WHITE)
 		_chip_box.add_child(_chip)
@@ -81,7 +81,7 @@ func setup(data: StaffCard) -> void:
 func show_state(m: MatchRules) -> void:
 	if _chip_box == null:
 		return
-	var ability: Ability = player.ability
+	var ability: Ability = player.chip_ability()
 	var on := ability.is_active(m)
 	if on:
 		_chip.text = "ON"
@@ -96,9 +96,8 @@ func show_state(m: MatchRules) -> void:
 
 ## Games left this season as pips: ● still to play, ○ used. (This match is already counted.)
 func _show_games() -> void:
-	var p := player as PlayerCard
-	var most := p.max_appearances()
-	var left := LeagueState.appearances_left(p)
+	var most := player.max_appearances()
+	var left := LeagueState.appearances_left(player)
 	_pips.text = "%s%s  %d of %d left" % ["●".repeat(left), "○".repeat(maxi(most - left, 0)), left, most]
 
 ## Pop + wiggle, then float the bonus number. `delay` lets several players go in turn.

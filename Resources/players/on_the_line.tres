@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://c5iuahfto6u2g"]
+
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_md4fs"]
+[ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="1_tanaq"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_60cnv"]
+
+[sub_resource type="Resource" id="Resource_0ca6t"]
+script = ExtResource("1_tanaq")
+boosts_tags = "block"
+bonus = 30
+active_zones = 1
+metadata/_custom_type_script = "uid://haw1djk8jn7y"
+
+[resource]
+script = ExtResource("3_60cnv")
+display_name = "On the line!"
+description = "+30 to blocks in your box"
+abilities = Array[ExtResource("1_md4fs")]([SubResource("Resource_0ca6t")])

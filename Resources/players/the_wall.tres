@@ -1,13 +1,19 @@
-[gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://yw8j6fiqa0f3"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://yw8j6fiqa0f3"]
 
 [ext_resource type="Texture2D" uid="uid://mkji7sl2utqg" path="res://Images+themes/Player Art/the_wall_art.png" id="1_0erof"]
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_l6068"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_58rwp"]
+[ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="2_dmpjl"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="4_cuxxp"]
+
+[sub_resource type="Resource" id="Resource_2pddh"]
+script = ExtResource("2_dmpjl")
+boosts_type = "defending"
+bonus = 10
 
 [resource]
-script = ExtResource("1_l6068")
-bonus = 10
+script = ExtResource("4_cuxxp")
 display_name = "The Wall"
 description = "+10 to all defending cards"
-boosts_type = "defending"
+badge_type = "defending"
+abilities = Array[ExtResource("1_58rwp")]([SubResource("Resource_2pddh")])
 art = ExtResource("1_0erof")
-metadata/_custom_type_script = "uid://b8dxl7yvw3hj"

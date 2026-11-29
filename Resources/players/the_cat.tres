@@ -1,17 +1,17 @@
-[gd_resource type="Resource" script_class="PlayerCard" format=3 uid="uid://dlyb5i3mebgui"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://dlyb5i3mebgui"]
 
 [ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="1_0q30d"]
-[ext_resource type="Script" uid="uid://b8dxl7yvw3hj" path="res://Scripts/staff/player_card.gd" id="1_602mr"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_dsl03"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_2e7uj"]
 
-[sub_resource type="Resource" id="Resource_602mr"]
+[sub_resource type="Resource" id="Resource_jidcd"]
 script = ExtResource("1_0q30d")
 their_shot_change = -10
 metadata/_custom_type_script = "uid://haw1djk8jn7y"
 
 [resource]
-script = ExtResource("1_602mr")
+script = ExtResource("3_2e7uj")
 display_name = "The Cat"
 description = "Their shots 10% less likely to go in"
-ability = SubResource("Resource_602mr")
 badge_type = "goalkeeper"
-metadata/_custom_type_script = "uid://b8dxl7yvw3hj"
+abilities = Array[ExtResource("1_dsl03")]([SubResource("Resource_jidcd")])

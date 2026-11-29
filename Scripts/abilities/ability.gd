@@ -7,8 +7,8 @@ extends Resource
 ##
 ## Simple effects: make an EffectRules (effect_rules.gd) and fill in its settings.
 ## Odd ones: a script that extends Ability and overrides the questions it needs.
-## New KIND of question: add a function here with a "no effect" answer,
-##   then ask it from match_rules.gd at the right moment.
+## New KIND of question: add a function here with a "no effect" answer, a setting for it in
+##   effect_rules.gd, then ask it from Scripts/match/rules/ (stacking_rules.gd combines them).
 
 const ALL_ZONES := 31
 
@@ -29,6 +29,10 @@ func is_active(m: MatchRules) -> bool:
 	if active_zones & (1 << m.zone) == 0:
 		return false
 	return _score_ok(m)
+
+## Does it switch on and off at all (a minute, a score or some zones)? false = always on.
+func has_conditions() -> bool:
+	return active_from_minute > 0 or when_score != "any" or active_zones != ALL_ZONES
 
 ## Does the score match when_score?
 func _score_ok(m: MatchRules) -> bool:
@@ -70,6 +74,29 @@ func power_multiplier(_m: MatchRules, _card: ActionCard) -> float:
 ## (card = null). 2.0 = double. Applied last, capped at 100%.
 func chance_multiplier(_m: MatchRules, _card: ActionCard) -> float:
 	return 1.0
+
+## Added to this card's value (before any multipliers). Counted again for every repeat.
+func card_bonus(_m: MatchRules, _card: ActionCard) -> int:
+	return 0
+
+## Multiplies this card's value (1.0 = normal). Applied again for every repeat.
+func card_multiplier(_m: MatchRules, _card: ActionCard) -> float:
+	return 1.0
+
+## How many extra times this card counts (1 = it counts twice). The old "retriggers".
+func card_repeats(_m: MatchRules, _card: ActionCard) -> int:
+	return 0
+
+# ---------- Staff and coins ----------
+
+## How many extra times this OTHER staff member's card boosts and coins count
+## (management making the players better). Never repeats itself.
+func repeats_of(_m: MatchRules, _staff: StaffCard) -> int:
+	return 0
+
+## Coins for every goal you score (0 = none).
+func coins_on_goal(_m: MatchRules) -> int:
+	return 0
 
 # ---------- Energy and the clock ----------
 

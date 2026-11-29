@@ -31,14 +31,15 @@ const MAX_COACHES := 2
 
 
 func players() -> Array:
-	return squad.filter(func(s): return s is PlayerCard)
+	return squad.filter(func(s): return s.is_player())
 
+## The management team (called coaches in the code for now).
 func coaches() -> Array:
-	return squad.filter(func(s): return s is CoachCard)
+	return squad.filter(func(s): return s.is_management())
 
-## Is there room for this one? (players and coaches have separate limits)
+## Is there room for this one? (players and management have separate limits)
 func squad_full_for(staff: StaffCard) -> bool:
-	if staff is CoachCard:
+	if staff.is_management():
 		return coaches().size() >= MAX_COACHES
 	return players().size() >= MAX_PLAYERS
 
@@ -131,7 +132,7 @@ func remove_card(card: ActionCard) -> void:
 func add_player(staff: StaffCard) -> void:
 	squad.append(staff)
 	## A new player goes straight into the team if there's room (change it on the team sheet).
-	if staff is PlayerCard and match_players().size() < MATCHDAY_PLAYERS:
+	if staff.is_player() and match_players().size() < MATCHDAY_PLAYERS:
 		picked.append(staff)
 
 func remove_player(staff: StaffCard) -> void:
@@ -166,51 +167,11 @@ func active_players() -> Array:
 func active_coaches() -> Array:
 	return coaches().filter(func(c): return not switched_off.has(c))
 
+## Everyone whose abilities count in this match. (Adding their effects up, card boosts
+## included, is in Scripts/match/rules/stacking_rules.gd.)
 func active_squad() -> Array:
 	return active_players() + active_coaches()
 
-func squad_bonus(card: ActionCard) -> int:
-	var total := 0
-	for p in active_players():
-		total += p.bonus_for(card)
-	return total
-
-## All matching player multipliers, multiplied together.
-func squad_multiplier(card: ActionCard) -> float:
-	var total := 1.0
-	for p in active_players():
-		if p.applies_to(card):
-			total *= p.multiplier
-	return total
-
-## Extra triggers a played card gets from coaches.
-func retriggers_for_card(card: ActionCard) -> int:
-	var total := 0
-	for c in active_coaches():
-		if c.applies_to(card):
-			total += c.retriggers
-	return total
-
-## Extra triggers a coach EFFECT of this category gets (only coaches without a tag filter count).
-func retriggers_for_type(type: String) -> int:
-	var total := 0
-	for c in active_coaches():
-		if c.boosts_tags == "any" and c.applies_to_type(type):
-			total += c.retriggers
-	return total
-
-## Coaches whose effect fires at this moment ("on_goal", …).
-func coaches_for(when: String) -> Array:
-	return active_coaches().filter(func(c): return c.when == when)
-
-## Names of everyone who boosts this card (for the commentary).
-func squad_helpers(card: ActionCard) -> PackedStringArray:
-	var names: PackedStringArray = []
-	for s in active_squad():
-		if s.affects(card):
-			names.append(s.display_name)
-	return names
-	
 ## Swap ONE deck slot for its hand-made upgraded version.
 func upgrade_card(index: int) -> void:
 	var card: ActionCard = deck[index]
@@ -326,11 +287,11 @@ func _weighted_pick(weights: Dictionary) -> String:
 
 ## Skipping training: a random player who has played this season gets +1 game.
 ## Returns him, or null if everyone is fresh.
-func rest_day() -> PlayerCard:
+func rest_day() -> StaffCard:
 	var tired := players().filter(func(player): return LeagueState.appearances_left(player) < player.max_appearances())
 	if tired.is_empty():
 		return null
-	var p: PlayerCard = tired.pick_random()
+	var p: StaffCard = tired.pick_random()
 	LeagueState.give_appearance(p)
 	return p
 

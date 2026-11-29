@@ -7,7 +7,7 @@ extends Control
 ## him in (write_in).
 ## A view: it shows what it's given and says when a magnet is clicked. No decisions here.
 
-signal magnet_clicked(player: PlayerCard)
+signal magnet_clicked(player: StaffCard)
 
 const BOARD_SIZE := Vector2(1200, 540)
 const FRAME := 12
@@ -94,7 +94,7 @@ func show_team(starters: Array, places: int) -> void:
 	_team_pieces.append(column)
 	column.add_child(_text("STARTING %d" % places, _marker, 24, NOTE_COLOURS["red"]))
 	for i in places:
-		var p: PlayerCard = starters[i] if i < starters.size() else null
+		var p: StaffCard = starters[i] if i < starters.size() else null
 		var entry := _list_entry(i + 1, p)
 		column.add_child(entry)
 		if p != null:
@@ -103,7 +103,7 @@ func show_team(starters: Array, places: int) -> void:
 	var pitch := _pitch_rect()
 	for i in places:
 		var spot: Vector2 = pitch.position + pitch.size * SLOT_SPOTS[i % SLOT_SPOTS.size()]
-		var p: PlayerCard = starters[i] if i < starters.size() else null
+		var p: StaffCard = starters[i] if i < starters.size() else null
 		var magnet := _magnet(p) if p != null else _empty_magnet()
 		add_child(magnet)
 		magnet.position = spot - Vector2(MAGNET_WIDTH / 2.0, MAGNET_SIZE / 2.0)
@@ -128,7 +128,7 @@ func show_notes(notes: Array) -> void:
 
 ## Rub a starter out: a duster scrubs back and forth across his name, the writing fading a bit
 ## with each stroke and leaving grey streaks; his magnet fades off the pitch. Await it, then rebuild.
-func erase_starter(p: PlayerCard) -> void:
+func erase_starter(p: StaffCard) -> void:
 	var entry: Control = _entry_of.get(p)
 	var magnet: Control = _magnet_of.get(p)
 	if entry == null:
@@ -157,7 +157,7 @@ func erase_starter(p: PlayerCard) -> void:
 
 ## Write a new starter in: his name appears left to right and his magnet pops on.
 ## Call straight after show_team; await it.
-func write_in(p: PlayerCard) -> void:
+func write_in(p: StaffCard) -> void:
 	var entry: Control = _entry_of.get(p)
 	var magnet: Control = _magnet_of.get(p)
 	if entry == null:
@@ -223,7 +223,7 @@ func _draw_box(goal_x: float, dir: float, depth: float, width: float, mid_y: flo
 # ---------- The starters list (left margin) ----------
 
 ## "1. Twinkle Toes", his effect in blue, then ●●○ games left. Empty place: "2. ________".
-func _list_entry(number: int, p: PlayerCard) -> VBoxContainer:
+func _list_entry(number: int, p: StaffCard) -> VBoxContainer:
 	var entry := VBoxContainer.new()
 	entry.add_theme_constant_override("separation", 0)
 	entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -239,7 +239,7 @@ func _list_entry(number: int, p: PlayerCard) -> VBoxContainer:
 	return entry
 
 ## ●●○ 2 of 3 left
-func _games_row(p: PlayerCard) -> HBoxContainer:
+func _games_row(p: StaffCard) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	var left := LeagueState.appearances_left(p)
@@ -266,7 +266,7 @@ func _pip(full: bool) -> Panel:
 
 # ---------- Magnets (on the pitch) ----------
 
-func _magnet(p: PlayerCard) -> Button:
+func _magnet(p: StaffCard) -> Button:
 	var button := _magnet_button()
 	var box: VBoxContainer = button.get_child(0)
 	box.add_child(_dot(false))

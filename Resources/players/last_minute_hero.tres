@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://o7n8flp3pcs6"]
+
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_aa4vh"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="2_faadp"]
+[ext_resource type="Script" uid="uid://cteov85as3j12" path="res://Scripts/abilities/super_sub_ability.gd" id="2_idqss"]
+[ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="3_l5eqh"]
+
+[sub_resource type="Resource" id="Resource_idqss"]
+script = ExtResource("2_idqss")
+active_from_minute = 87
+active_zones = 24
+metadata/_custom_type_script = "uid://cteov85as3j12"
+
+[sub_resource type="Resource" id="Resource_l5eqh"]
+script = ExtResource("3_l5eqh")
+card_chance_multiplier = 100.0
+active_from_minute = 87
+active_zones = 24
+metadata/_custom_type_script = "uid://haw1djk8jn7y"
+
+[resource]
+script = ExtResource("2_faadp")
+display_name = "Last minute hero"
+description = "Every shot after 87' goes in"
+rarity = "uncommon"
+badge_type = "attacking"
+abilities = Array[ExtResource("1_aa4vh")]([SubResource("Resource_idqss"), SubResource("Resource_l5eqh")])
+metadata/_custom_type_script = "uid://c0pas4fn86cjp"

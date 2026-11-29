@@ -1,11 +1,17 @@
-[gd_resource type="Resource" script_class="CoachCard" format=3 uid="uid://cgys3psjcuhmp"]
+[gd_resource type="Resource" script_class="StaffCard" format=3 uid="uid://cgys3psjcuhmp"]
 
-[ext_resource type="Script" uid="uid://sjnhfn1ce2g3" path="res://Scripts/staff/coach_card.gd" id="1_yit2d"]
+[ext_resource type="Script" uid="uid://dhw1scqy3p5h1" path="res://Scripts/abilities/ability.gd" id="1_5ygbg"]
+[ext_resource type="Script" uid="uid://haw1djk8jn7y" path="res://Scripts/abilities/effect_rules.gd" id="2_0eols"]
+[ext_resource type="Script" uid="uid://c0pas4fn86cjp" path="res://Scripts/staff/staff_card.gd" id="3_0th6f"]
+
+[sub_resource type="Resource" id="Resource_gnv28"]
+script = ExtResource("2_0eols")
+coins_per_goal = 30
 
 [resource]
-script = ExtResource("1_yit2d")
-when = "on_goal"
-coins = 30
+script = ExtResource("3_0th6f")
 display_name = "Attacking coach"
 description = "+30 coins per goal"
-metadata/_custom_type_script = "uid://sjnhfn1ce2g3"
+role = "management"
+badge_type = "attacking"
+abilities = Array[ExtResource("1_5ygbg")]([SubResource("Resource_gnv28")])
