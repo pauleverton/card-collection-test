@@ -56,6 +56,7 @@ func _ready() -> void:
 	new_run()
 
 func new_run() -> void:
+	run_seed = randi()               ## this run's own number: e.g. where each player's map pin goes
 	deck.clear()
 	for card in _load_folder(STARTING_FOLDER):
 		for i in card.starting_copies:
@@ -219,10 +220,13 @@ func next_break_screen() -> String:
 	return TRANSFER_SCENE if transfer_window_due else HUB_SCENE
 
 
-const TRANSFER_PAID := 3          ## players and coaches on the transfer list
-const TRANSFER_FREE := 2          ## free agents (players only, never coaches)
-## Free agents lean hard towards common, but anything can turn up.
-const FREE_RARITY_WEIGHTS := {"common": 85, "uncommon": 12, "rare": 2, "special": 1}
+## The transfer list (players and management) only exists once you've bought Scouting: its
+## size comes from club upgrades (transfer_list_size()). Without Scouting 2 it only holds
+## commons and uncommons.
+const TRANSFER_FREE := 3          ## free agents (players only, never management)
+## Free agents: commons and uncommons only, mostly common (rares and specials need Scouting 2).
+const FREE_RARITY_WEIGHTS := {"common": 85, "uncommon": 15}
+const RARE_RARITIES := ["rare", "special"]
 const SCOUT_BASE := 25            ## the first "Scout again" in a window
 const SCOUT_STEP := 10            ## each one after that costs this much more
 var transfer_list: Array = []
@@ -233,14 +237,40 @@ var scouts_used := 0
 func open_transfer_window() -> void:
 	scouts_used = 0
 	upgrade_bought_this_season = false   ## the board approves one upgrade a season
-	var players_left := _load_folder(PLAYER_FOLDER).filter(func(s): return not squad.has(s))
+	var players_left := _load_folder(PLAYER_FOLDER).filter(
+			func(s): return not squad.has(s) and not RARE_RARITIES.has(s.rarity))
 	free_agents = _pick_by_rarity(players_left, TRANSFER_FREE, FREE_RARITY_WEIGHTS)
 	_roll_transfer_list()
 
 func _roll_transfer_list() -> void:
-	var pool := (_load_folder(PLAYER_FOLDER) + _load_folder(COACH_FOLDER)).filter(
-			func(s): return not squad.has(s) and not free_agents.has(s))
-	transfer_list = _pick_by_rarity(pool, TRANSFER_PAID)
+	transfer_list = []                   ## (cleared first, so the old names can come back)
+	transfer_list = _pick_by_rarity(_transfer_pool(), transfer_list_size())
+
+## Who can turn up on the transfer list: anyone you don't own and who isn't a free agent or
+## already on the list; rares and specials only with Scouting 2.
+func _transfer_pool() -> Array:
+	var rares := scouts_rares()
+	return (_load_folder(PLAYER_FOLDER) + _load_folder(COACH_FOLDER)).filter(
+			func(s): return not squad.has(s) and not free_agents.has(s) and not transfer_list.has(s) \
+					and (rares or not RARE_RARITIES.has(s.rarity)))
+
+## Scouting just bought mid-window: add names until the list is its new size (nobody already
+## there moves, so the board doesn't shuffle).
+func top_up_transfer_list() -> void:
+	var missing := transfer_list_size() - transfer_list.size()
+	if missing > 0:
+		transfer_list.append_array(_pick_by_rarity(_transfer_pool(), missing))
+
+## How many names the transfer list holds (0 until you buy Scouting).
+func transfer_list_size() -> int:
+	var total := 0
+	for u in upgrades:
+		total += u.extra_transfer_list
+	return total
+
+## Can rares and specials turn up on the transfer list? (Scouting 2)
+func scouts_rares() -> bool:
+	return upgrades.any(func(u): return u.scouts_rares)
 
 func scout_cost() -> int:
 	return SCOUT_BASE + SCOUT_STEP * scouts_used
@@ -269,6 +299,9 @@ var training_offers: Array = []
 ## The dice for the next match: picked on Kick off and saved, so quitting mid-match and
 ## continuing replays it with the same luck.
 var match_seed := 0
+## Picked once when a run starts and saved with it: things that should differ from run to run
+## but stay put within a run (where each player turns up on the scouting map).
+var run_seed := 0
 
 
 
@@ -370,6 +403,7 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("run", "reward_offers", SaveState.paths(reward_offers))
 	cfg.set_value("run", "training_offers", SaveState.paths(training_offers))
 	cfg.set_value("run", "match_seed", match_seed)
+	cfg.set_value("run", "run_seed", run_seed)
 	cfg.set_value("run", "upgrades", SaveState.paths(upgrades))
 	cfg.set_value("run", "upgrade_bought_this_season", upgrade_bought_this_season)
 
@@ -391,5 +425,6 @@ func load_from(cfg: ConfigFile) -> void:
 	reward_offers = SaveState.load_paths(cfg.get_value("run", "reward_offers", []))
 	training_offers = SaveState.load_paths(cfg.get_value("run", "training_offers", []))
 	match_seed = cfg.get_value("run", "match_seed", 0)
+	run_seed = cfg.get_value("run", "run_seed", randi())   ## (a save from before run seeds: pick one now)
 	upgrades = SaveState.load_paths(cfg.get_value("run", "upgrades", []))
 	upgrade_bought_this_season = cfg.get_value("run", "upgrade_bought_this_season", false)

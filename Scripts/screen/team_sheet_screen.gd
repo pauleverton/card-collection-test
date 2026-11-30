@@ -4,7 +4,6 @@ extends Control
 ## the bench holds everyone else. Click a bench player to bring him on, a magnet to take
 ## him off (he's rubbed out). Everything is built in code; the scene is just this root node.
 
-const PLAYER_UI := preload("res://Scenes/player_card_view.tscn")
 const BACKGROUND := Color("0f1a14")
 const GOLD := Color("f2c14e")
 const GREY := Color("9fb09f")
@@ -21,8 +20,13 @@ const RESTED_TEXT := Color("9a968e")
 const COACH_FILL := Color("16243a")
 const COACH_EDGE := Color("7fb3ff")
 const GAP := 16
-## 240 wide = a full bench of 7 fits on one row.
-const TILE_SIZE := Vector2(240, 116)
+## Every bench tile is the same size, whatever its text (art will go here one day).
+## 220 wide = a full bench of 7 still fits on one row with the position headings.
+const TILE_SIZE := Vector2(220, 130)
+const TILE_BADGE := 22
+## The bench is split by position, keeper first (only positions someone on the bench plays).
+const LINE_HEADINGS := {"goalkeeper": "GK", "defence": "DEF", "midfield": "MID", "attack": "ATT"}
+const SECTION_GAP := 36          ## between one position and the next
 const TILE_FONT := 18
 ## Scouting report: ratings from easy (green) to hard (red), and what each means for you.
 const RATING_STEPS := ["VL", "L", "M", "H", "VH"]
@@ -36,6 +40,8 @@ const RATING_HINTS := {
 
 var board: TacticsBoard
 var bench_row: HBoxContainer
+## The bench's order: someone taken off goes to the back of his position's queue.
+var _bench_order: Array = []
 var status_label: Label
 var message_label: Label
 var busy := false                ## true while a name is being rubbed out or written in
@@ -89,7 +95,7 @@ func _ready() -> void:
 	var strip := _panel(BENCH_WOOD, BENCH_WOOD, 12)
 	page.add_child(strip)
 	bench_row = HBoxContainer.new()
-	bench_row.add_theme_constant_override("separation", GAP)
+	bench_row.add_theme_constant_override("separation", SECTION_GAP)
 	strip.add_child(bench_row)
 
 	## Push the buttons to the bottom right.
@@ -154,40 +160,76 @@ func _show_team() -> void:
 	board.show_team(starters, RunState.matchday_players())
 	for child in bench_row.get_children():
 		child.queue_free()
-	var bench := RunState.players().filter(func(p): return not starters.has(p))
-	for p in bench:
-		_add_bench_card(p)
-	for i in RunState.MAX_PLAYERS - starters.size() - bench.size():
-		bench_row.add_child(_empty_place())
+	_bench_order = _bench_order.filter(func(p): return RunState.players().has(p))   ## sold: gone
+	for p in RunState.players():
+		if not _bench_order.has(p):
+			_bench_order.append(p)           ## first time on this screen: signing order
+	var bench := _bench_order.filter(func(p): return not starters.has(p))
+	for line_name in StaffCard.LINE_ORDER:
+		var here := bench.filter(func(p): return p.line() == line_name)
+		if here.is_empty():
+			continue                         ## nobody here: no heading either
+		var section := VBoxContainer.new()
+		section.add_theme_constant_override("separation", 6)
+		section.add_child(_label(LINE_HEADINGS[line_name], 18, GREY))
+		var tiles := HBoxContainer.new()
+		tiles.add_theme_constant_override("separation", GAP)
+		section.add_child(tiles)
+		bench_row.add_child(section)
+		for p in here:
+			tiles.add_child(_bench_tile(p))
 	status_label.text = _status_text()
 
-func _add_bench_card(p: StaffCard) -> void:
-	var ui = PLAYER_UI.instantiate()
-	bench_row.add_child(ui)               ## add first: the tile's _ready sets its own size
-	ui.setup(p)
-	ui.modulate = Color.WHITE             ## setup tints players gold; the bench uses card colours
-	ui.custom_minimum_size = TILE_SIZE
-	ui.focus_mode = Control.FOCUS_NONE
-	ui.add_theme_font_size_override("font_size", TILE_FONT)
+## A bench player: name, badge, what he does (2 lines at most) and games left, always
+## TILE_SIZE. Click to bring him on; greyed out when he has no games left.
+func _bench_tile(p: StaffCard) -> Button:
+	var tile := Button.new()
+	tile.custom_minimum_size = TILE_SIZE
+	tile.focus_mode = Control.FOCUS_NONE
 	var left := LeagueState.appearances_left(p)
-	if left == 0:
-		ui.text += "\nRESTED: no games left"
-		ui.disabled = true
-		_card_look(ui, RESTED_CARD, RESTED_TEXT)
-	else:
-		ui.text += "\nGames left: %d / %d" % [left, p.max_appearances()]
-		_card_look(ui, BENCH_CARD, BENCH_TEXT)
-	ui.player_clicked.connect(_on_player_clicked)
-
-## A free place on the bench (you can own MAX_PLAYERS).
-func _empty_place() -> Panel:
-	var place := Panel.new()
-	place.custom_minimum_size = TILE_SIZE
-	var style := _box_style(Color(0, 0, 0, 0), 12)
-	style.border_color = RESTED_CARD
-	style.set_border_width_all(2)
-	place.add_theme_stylebox_override("panel", style)
-	return place
+	var ink := RESTED_TEXT if left == 0 else BENCH_TEXT
+	_card_look(tile, RESTED_CARD if left == 0 else BENCH_CARD, ink)
+	tile.disabled = left == 0
+	var pad := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 10)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(pad)
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(box)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(top)
+	if p.shown_type() != "":
+		var badge := TypeIcon.make(p.shown_type(), TILE_BADGE, true)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(badge)
+	var name_label := _label(p.display_name.to_upper(), 16, ink)
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(name_label)
+	var desc := _label(p.description, 14, ink)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.max_lines_visible = 2
+	desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	desc.custom_minimum_size.x = TILE_SIZE.x - 20
+	box.add_child(desc)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(spacer)
+	var games := "RESTED: no games left" if left == 0 else \
+			"%s  %d of %d left" % ["●".repeat(left), left, p.max_appearances()]
+	box.add_child(_label(games, 13, ink))
+	for child in [name_label, desc]:
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.pressed.connect(_on_player_clicked.bind(p))
+	return tile
 
 ## Magnet clicked = take him off (rubbed out). Bench card clicked = bring him on (written in).
 func _on_player_clicked(p: StaffCard) -> void:
@@ -198,6 +240,8 @@ func _on_player_clicked(p: StaffCard) -> void:
 		message_label.text = ""
 		await board.erase_starter(p)
 		RunState.picked.erase(p)
+		_bench_order.erase(p)
+		_bench_order.append(p)               ## back of the queue for his position
 		SaveState.save_run(scene_file_path)  ## your team so far is saved
 		_show_team()
 		busy = false

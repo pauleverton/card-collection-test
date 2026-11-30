@@ -62,6 +62,10 @@ const HEADING_NOTE := Color("8fa190")
 const BUILD_COLOUR := Color("f2b233")                ## bar: your build-up
 const HOLD_COLOUR := Color("5fbf77")                 ## bar: holding their attack
 const NOBODY_BACK_COLOUR := Color("e0574a")          ## bar: no defence at all
+## A build-up that fell short and lost the ball: the bar fills, holds, turns red, then drains.
+const FELL_SHORT_HOLD := 0.25     ## pause at the height it reached, before it turns red (seconds)
+const FELL_SHORT_PAUSE := 0.6     ## red, showing how far short it was
+const FELL_SHORT_DRAIN := 0.3     ## the bar emptying as they win it
 var _bar_fill := StyleBoxFlat.new()                  ## the bar's coloured part, see _set_bar_colour()
 
 ## Filled in at full time by LeagueState, and read by Continue to decide where to go next.
@@ -283,7 +287,7 @@ func _opponent_name() -> String:
 ## Every action ends here, so the screen update and the full-time check happen in one place.
 func _after_action(events: Array) -> void:
 	busy = true
-	if events.any(func(e): return e["type"] in ["advance", "they_break"]):
+	if events.any(func(e): return e["type"] in ["advance", "they_break"]) or _fell_short(events):
 		await _replay_build(events)
 	## The log in two parts: what you did, at the minute you did it; then whatever happened
 	## as the clock moved on (abilities, stoppage, full time), at the new minute.
@@ -310,20 +314,32 @@ func _after_action(events: Array) -> void:
 		return
 	busy = false
 
-## Replay a build-up that broke through: fill the bar to the line, move the ball on, carry the rest.
+## Did a card add to your build-up and then you lost the ball (out of energy / no way forward)?
+func _fell_short(events: Array) -> bool:
+	return events.any(func(e): return e["type"] == "build") \
+			and events.any(func(e): return e["type"] == "turnover")
+
+## Replay a build-up: fill the bar to the line, move the ball on, carry the rest. If it then fell
+## short and you lost the ball, the bar holds where it got to, turns red, and drains.
 func _replay_build(events: Array) -> void:
-	if events.any(func(e): return e["type"] == "build"):
+	var building := events.any(func(e): return e["type"] == "build")
+	if building:
 		build_bar.visible = true
 		_set_bar_colour(BUILD_COLOUR)
 	for e in events:
 		match e["type"]:
 			"build":
 				await _fill_bar(min(e["build"], e["target"]), e["target"])
+			"turnover":
+				if building and build_bar.visible:
+					await _bar_fell_short()
 			"advance":
 				if e.has("index"):
 					await get_tree().create_timer(SettingsState.t(0.15)).timeout
 					pitch_strip.show_ball_at(e["index"])
 					build_bar.value = 0
+					if e["index"] == 4:
+						building = false     ## into their box: no build-up bar there to fall short
 					await get_tree().create_timer(SettingsState.t(0.3)).timeout
 			"carry":
 				await _fill_bar(e["build"], e["target"])
@@ -349,6 +365,16 @@ func _replay_build(events: Array) -> void:
 				_show_info(e["minute"])
 				_say("They break into %s..." % e["zone"], false)
 				await get_tree().create_timer(SettingsState.t(0.45)).timeout
+
+## The build-up wasn't enough and they've won the ball: hold, go red, drain.
+func _bar_fell_short() -> void:
+	await get_tree().create_timer(SettingsState.t(FELL_SHORT_HOLD)).timeout
+	_set_bar_colour(NOBODY_BACK_COLOUR)
+	build_label.text = "Build-up %d / %d: not enough, they win it" % [roundi(build_bar.value), roundi(build_bar.max_value)]
+	await get_tree().create_timer(SettingsState.t(FELL_SHORT_PAUSE)).timeout
+	var t := create_tween()
+	t.tween_property(build_bar, "value", 0.0, SettingsState.t(FELL_SHORT_DRAIN))
+	await t.finished
 
 ## Animate the bar up to a value against a target.
 func _fill_bar(value: int, maximum: int) -> void:

@@ -62,6 +62,17 @@ func line() -> String:
 			return "attack"
 	return "midfield"
 
+## Lines in pitch order, from the back: how squads are listed on screen.
+const LINE_ORDER := ["goalkeeper", "defence", "midfield", "attack"]
+
+## Staff listed in pitch order (keeper, defence, midfield, attack); players in the same line
+## keep the order they were in. Only changes how lists are shown, never the squad itself.
+static func by_position(staff: Array) -> Array:
+	var sorted := []
+	for line_name in LINE_ORDER:
+		sorted.append_array(staff.filter(func(s): return s.line() == line_name))
+	return sorted
+
 ## A keeper = a player whose line is goalkeeper. Only one can be picked for a match.
 func is_keeper() -> bool:
 	return is_player() and line() == "goalkeeper"

@@ -18,3 +18,7 @@ extends Resource
 @export_group("What it changes")
 ## Extra players on the pitch each match (on top of RunState.MATCHDAY_PLAYERS).
 @export var extra_matchday_players: int = 0
+## Extra names on the transfer list (a run starts with none: free agents only).
+@export var extra_transfer_list: int = 0
+## Rares and specials can turn up on the transfer list (otherwise commons and uncommons only).
+@export var scouts_rares: bool = false

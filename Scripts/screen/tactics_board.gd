@@ -93,6 +93,7 @@ func show_team(starters: Array, places: int) -> void:
 	_entry_of.clear()
 	_magnet_of.clear()
 
+	starters = StaffCard.by_position(starters)   ## listed keeper first, attack last
 	var column := _column(Vector2(FRAME + 16, PITCH_TOP), 0.0)
 	_team_pieces.append(column)
 	column.add_child(_text("STARTING %d" % places, _marker, 24, NOTE_COLOURS["red"]))

@@ -15,5 +15,6 @@ metadata/_custom_type_script = "uid://haw1djk8jn7y"
 script = ExtResource("3_60cnv")
 display_name = "On the line!"
 description = "+30 to blocks in your box"
+badge_type = "defending"
 position = "defence"
 abilities = Array[ExtResource("1_md4fs")]([SubResource("Resource_0ca6t")])
