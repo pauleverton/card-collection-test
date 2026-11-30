@@ -11,6 +11,7 @@ const REWARD_FOLDERS := [
 const REWARD_CHOICES := 3
 const PLAYER_FOLDER := "res://Resources/players/"
 const COACH_FOLDER := "res://Resources/management/"
+const UPGRADE_FOLDER := "res://Resources/club_upgrades/"
 
 ## Chance of each rarity when generating a card or player (Balatro-style:
 ## roll the rarity first, then pick something of that rarity).
@@ -23,7 +24,8 @@ var team_name := ""            ## built on the main menu; "" = use the default n
 ## Set when a run ends: the main menu then opens the team name box straight away.
 var start_with_team_name := false
 const MAX_PLAYERS := 7         ## players you can OWN
-## How many of your players take the pitch in one match. Coaches don't count: they always play.
+## How many of your players take the pitch in one match at the start of a run (club upgrades
+## add more: matchday_players()). Management don't count: they always play.
 const MATCHDAY_PLAYERS := 3
 ## The players picked for the next match (always a subset of the players in `squad`).
 var picked: Array = []
@@ -32,6 +34,13 @@ const MAX_COACHES := 2
 
 func players() -> Array:
 	return squad.filter(func(s): return s.is_player())
+
+## Players on the pitch each match: MATCHDAY_PLAYERS plus any club upgrades.
+func matchday_players() -> int:
+	var total := MATCHDAY_PLAYERS
+	for u in upgrades:
+		total += u.extra_matchday_players
+	return total
 
 ## The management team (called coaches in the code for now).
 func coaches() -> Array:
@@ -53,6 +62,7 @@ func new_run() -> void:
 			deck.append(card)
 	squad.clear()
 	picked.clear()
+	upgrades.clear()
 	team_name = ""
 	start_preseason()                ## every run starts with a transfer window
 	roll_training()
@@ -132,12 +142,17 @@ func remove_card(card: ActionCard) -> void:
 func add_player(staff: StaffCard) -> void:
 	squad.append(staff)
 	## A new player goes straight into the team if there's room (change it on the team sheet).
-	if staff.is_player() and match_players().size() < MATCHDAY_PLAYERS:
+	if staff.is_player() and match_players().size() < matchday_players() \
+			and not (staff.is_keeper() and keeper_picked()):
 		picked.append(staff)
 
 func remove_player(staff: StaffCard) -> void:
 	squad.erase(staff)
 	picked.erase(staff)
+
+## Is a keeper already in the team? (Only one can play.)
+func keeper_picked() -> bool:
+	return match_players().any(func(p): return p.is_keeper())
 
 ## The players actually playing the next match (picked AND still owned).
 func match_players() -> Array:
@@ -217,6 +232,7 @@ var scouts_used := 0
 ## Fill the window: free agents first, then the transfer list (never the same player twice).
 func open_transfer_window() -> void:
 	scouts_used = 0
+	upgrade_bought_this_season = false   ## the board approves one upgrade a season
 	var players_left := _load_folder(PLAYER_FOLDER).filter(func(s): return not squad.has(s))
 	free_agents = _pick_by_rarity(players_left, TRANSFER_FREE, FREE_RARITY_WEIGHTS)
 	_roll_transfer_list()
@@ -302,6 +318,39 @@ func duplicate_card(index: int) -> void:
 	
 	
 
+# ---------- Club upgrades (bought in the transfer window's board meeting) ----------
+
+var upgrades: Array = []                  ## club upgrades bought this run (saved as file paths)
+var upgrade_bought_this_season := false   ## one a season: reset when the transfer window opens
+
+## Every club upgrade there is, grouped by track: {"Player slots": [level 1, level 2], ...}.
+func upgrade_tracks() -> Dictionary:
+	var tracks := {}
+	for u in _load_folder(UPGRADE_FOLDER):
+		if not tracks.has(u.track):
+			tracks[u.track] = []
+		tracks[u.track].append(u)
+	for track in tracks:
+		tracks[track].sort_custom(func(a, b): return a.level < b.level)
+	return tracks
+
+## Why this upgrade can't be bought right now ("" = it can).
+func upgrade_blocker(u: ClubUpgrade) -> String:
+	if upgrades.has(u):
+		return "Bought"
+	if u.requires != null and not upgrades.has(u.requires):
+		return "Needs %s first" % u.requires.display_name
+	if upgrade_bought_this_season:
+		return "Next season"
+	if not CoinState.can_afford(u.price):
+		return "Not enough coins"
+	return ""
+
+func buy_upgrade(u: ClubUpgrade) -> void:
+	CoinState.deduct_coins(u.price)
+	upgrades.append(u)
+	upgrade_bought_this_season = true
+
 # ---------- Saving (save_state.gd decides where and when) ----------
 
 ## Write this run's deck, squad and week down. Cards and staff go in as file paths.
@@ -321,6 +370,8 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("run", "reward_offers", SaveState.paths(reward_offers))
 	cfg.set_value("run", "training_offers", SaveState.paths(training_offers))
 	cfg.set_value("run", "match_seed", match_seed)
+	cfg.set_value("run", "upgrades", SaveState.paths(upgrades))
+	cfg.set_value("run", "upgrade_bought_this_season", upgrade_bought_this_season)
 
 ## Read it back (the second value in each get_value is what to use if it's missing).
 func load_from(cfg: ConfigFile) -> void:
@@ -340,3 +391,5 @@ func load_from(cfg: ConfigFile) -> void:
 	reward_offers = SaveState.load_paths(cfg.get_value("run", "reward_offers", []))
 	training_offers = SaveState.load_paths(cfg.get_value("run", "training_offers", []))
 	match_seed = cfg.get_value("run", "match_seed", 0)
+	upgrades = SaveState.load_paths(cfg.get_value("run", "upgrades", []))
+	upgrade_bought_this_season = cfg.get_value("run", "upgrade_bought_this_season", false)

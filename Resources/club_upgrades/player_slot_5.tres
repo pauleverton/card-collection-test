@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ClubUpgrade" format=3]
+
+[ext_resource type="Script" path="res://Scripts/club/club_upgrade.gd" id="1_club"]
+[ext_resource type="Resource" path="res://Resources/club_upgrades/player_slot_4.tres" id="2_slot4"]
+
+[resource]
+script = ExtResource("1_club")
+display_name = "5th player"
+description = "Pick 5 players for every match"
+track = "Player slots"
+level = 2
+price = 500
+requires = ExtResource("2_slot4")
+extra_matchday_players = 1

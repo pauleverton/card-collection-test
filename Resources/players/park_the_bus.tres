@@ -19,4 +19,5 @@ display_name = "Park the bus"
 description = "Everyone back to defend, no attacking cards possible"
 rarity = "rare"
 badge_type = "defending"
+position = "defence"
 abilities = Array[ExtResource("1_rjefy")]([SubResource("Resource_1exuw")])

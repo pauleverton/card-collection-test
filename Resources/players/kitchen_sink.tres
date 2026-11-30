@@ -19,4 +19,5 @@ display_name = "Kitchen Sink"
 description = "All out attack from '60, with no defence"
 rarity = "rare"
 badge_type = "attacking"
+position = "attack"
 abilities = Array[ExtResource("1_lfa7b")]([SubResource("Resource_go6mb")])

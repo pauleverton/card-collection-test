@@ -15,4 +15,5 @@ script = ExtResource("3_suok5")
 display_name = "Midfield Enforcer"
 description = "Winning the ball back in midfield is twice as easy"
 badge_type = "defending"
+position = "midfield"
 abilities = Array[ExtResource("1_40vi1")]([SubResource("Resource_ljf3h")])

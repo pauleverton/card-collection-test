@@ -15,5 +15,6 @@ script = ExtResource("4_cuxxp")
 display_name = "The Wall"
 description = "+10 to all defending cards"
 badge_type = "defending"
+position = "defence"
 abilities = Array[ExtResource("1_58rwp")]([SubResource("Resource_2pddh")])
 art = ExtResource("1_0erof")

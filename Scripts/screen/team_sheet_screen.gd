@@ -143,7 +143,7 @@ func _status_text() -> String:
 		var off := BoardNotes.points_off_top()
 		if off > 0:
 			parts.append(("1 pt" if off == 1 else "%d pts" % off) + " off top")
-	parts.append("%d / %d picked" % [RunState.match_players().size(), RunState.MATCHDAY_PLAYERS])
+	parts.append("%d / %d picked" % [RunState.match_players().size(), RunState.matchday_players()])
 	return "  ·  ".join(parts)
 
 # ---------- Your team ----------
@@ -151,7 +151,7 @@ func _status_text() -> String:
 ## Rebuild the board's team and the bench from RunState.picked.
 func _show_team() -> void:
 	var starters := RunState.match_players()
-	board.show_team(starters, RunState.MATCHDAY_PLAYERS)
+	board.show_team(starters, RunState.matchday_players())
 	for child in bench_row.get_children():
 		child.queue_free()
 	var bench := RunState.players().filter(func(p): return not starters.has(p))
@@ -201,7 +201,9 @@ func _on_player_clicked(p: StaffCard) -> void:
 		SaveState.save_run(scene_file_path)  ## your team so far is saved
 		_show_team()
 		busy = false
-	elif RunState.match_players().size() < RunState.MATCHDAY_PLAYERS:
+	elif p.is_keeper() and RunState.keeper_picked():
+		message_label.text = "Only one keeper can play: take the other keeper off first"
+	elif RunState.match_players().size() < RunState.matchday_players():
 		busy = true
 		message_label.text = ""
 		RunState.picked.append(p)

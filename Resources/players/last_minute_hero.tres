@@ -24,5 +24,6 @@ display_name = "Last minute hero"
 description = "Every shot after 87' goes in"
 rarity = "uncommon"
 badge_type = "attacking"
+position = "attack"
 abilities = Array[ExtResource("1_aa4vh")]([SubResource("Resource_idqss"), SubResource("Resource_l5eqh")])
 metadata/_custom_type_script = "uid://c0pas4fn86cjp"

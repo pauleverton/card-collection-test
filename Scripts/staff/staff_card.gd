@@ -19,6 +19,11 @@ extends Resource
 ## Bosses also look at it (Tiki-Taka switches off everyone with a defending badge), and so
 ## does "Repeat staff" (e.g. the Assistant Manager repeats staff with an attacking badge).
 @export var badge_type: String = "none"
+## Where he stands on the team sheet's whiteboard. "auto" = from his badge (goalkeeper badge =
+## goalkeeper, defending = defence, attacking = attack, anything else = midfield). Set it when
+## the badge would put him in the wrong place (Midfield Enforcer: defending badge, plays in
+## midfield). Picture only, except that only one goalkeeper can be picked.
+@export_enum("auto", "goalkeeper", "defence", "midfield", "attack") var position: String = "auto"
 ## Games this player can play per season. 0 = use DEFAULT_APPEARANCES
 ## (the dial that moves every ordinary player at once). Players only.
 @export var appearances: int = 0
@@ -43,6 +48,23 @@ func max_appearances() -> int:
 ## The type his badge shows ("" = no badge).
 func shown_type() -> String:
 	return "" if badge_type == "none" else badge_type
+
+## His line on the pitch: "goalkeeper", "defence", "midfield" or "attack" (Position, or his badge).
+func line() -> String:
+	if position != "auto":
+		return position
+	match badge_type:
+		"goalkeeper":
+			return "goalkeeper"
+		"defending":
+			return "defence"
+		"attacking":
+			return "attack"
+	return "midfield"
+
+## A keeper = a player whose line is goalkeeper. Only one can be picked for a match.
+func is_keeper() -> bool:
+	return is_player() and line() == "goalkeeper"
 
 ## His abilities that are switched on right now (empty slots skipped).
 func active_abilities(m: MatchRules) -> Array:

@@ -21,10 +21,10 @@ const PITCH_SIZE := Vector2(680, 442)
 const PITCH_TOP := 50
 const PITCH_METRES := 105.0
 const MARGIN_GAP := 24           ## space between the pitch and the writing either side
-## Where the magnets stand, as fractions of the pitch (0,0 = top-left), filled in pick order.
-## Only places for now: players have no positions.
-const SLOT_SPOTS := [Vector2(0.30, 0.42), Vector2(0.68, 0.22), Vector2(0.68, 0.66),
-		Vector2(0.42, 0.80), Vector2(0.42, 0.10)]
+## Where each line stands across the pitch (0 = your goal on the left, 1 = theirs). A player
+## stands in his line (StaffCard.line(): his Position, or his badge); players in the same line
+## spread out top to bottom. Empty places wait in midfield. Picture only: the match doesn't use it.
+const LINE_X := {"goalkeeper": 0.07, "defence": 0.28, "midfield": 0.52, "attack": 0.78}
 const MAGNET_RED := Color("d3302f")
 const MAGNET_SIZE := 46
 const MAGNET_WIDTH := 180
@@ -35,6 +35,9 @@ const SOFT_TEXT := Color("4a4f4b")
 const NOTE_COLOURS := {"blue": Color("2b5bc4"), "red": Color("c9302c"), "black": Color("1a1a1a")}
 const LIST_NAME_SIZE := 24
 const LIST_EFFECT_SIZE := 18
+## With 4 or 5 starters the list gets smaller writing and one line of description, so it fits.
+const COMPACT_NAME_SIZE := 20
+const COMPACT_EFFECT_SIZE := 15
 const NOTE_SIZE := 21
 const NOTE_MARKER_SIZE := 28
 const NOTE_TILT := 1.0           ## degrees: the notes lean a little (away from the pitch)
@@ -93,23 +96,38 @@ func show_team(starters: Array, places: int) -> void:
 	var column := _column(Vector2(FRAME + 16, PITCH_TOP), 0.0)
 	_team_pieces.append(column)
 	column.add_child(_text("STARTING %d" % places, _marker, 24, NOTE_COLOURS["red"]))
+	var compact := places > RunState.MATCHDAY_PLAYERS
 	for i in places:
 		var p: StaffCard = starters[i] if i < starters.size() else null
-		var entry := _list_entry(i + 1, p)
+		var entry := _list_entry(i + 1, p, compact)
 		column.add_child(entry)
 		if p != null:
 			_entry_of[p] = entry
 
-	var pitch := _pitch_rect()
+	## Sort the places into lines (empty places wait in midfield), then spread each line out.
+	var lines := {}
 	for i in places:
-		var spot: Vector2 = pitch.position + pitch.size * SLOT_SPOTS[i % SLOT_SPOTS.size()]
 		var p: StaffCard = starters[i] if i < starters.size() else null
-		var magnet := _magnet(p) if p != null else _empty_magnet()
-		add_child(magnet)
-		magnet.position = spot - Vector2(MAGNET_WIDTH / 2.0, MAGNET_SIZE / 2.0)
-		_team_pieces.append(magnet)
-		if p != null:
-			_magnet_of[p] = magnet
+		var line := line_of(p)
+		if not lines.has(line):
+			lines[line] = []
+		lines[line].append(p)
+	var pitch := _pitch_rect()
+	for line in lines:
+		var group: Array = lines[line]
+		for j in group.size():
+			var spot: Vector2 = pitch.position + pitch.size * Vector2(LINE_X[line], (j + 1.0) / (group.size() + 1))
+			var p: StaffCard = group[j]
+			var magnet := _magnet(p) if p != null else _empty_magnet()
+			add_child(magnet)
+			magnet.position = spot - Vector2(MAGNET_WIDTH / 2.0, MAGNET_SIZE / 2.0)
+			_team_pieces.append(magnet)
+			if p != null:
+				_magnet_of[p] = magnet
+
+## Which line a player stands in (an empty place waits in midfield).
+static func line_of(p: StaffCard) -> String:
+	return "midfield" if p == null else p.line()
 
 ## Write the manager's notes down the right margin (from BoardNotes.pick()).
 func show_notes(notes: Array) -> void:
@@ -223,17 +241,25 @@ func _draw_box(goal_x: float, dir: float, depth: float, width: float, mid_y: flo
 # ---------- The starters list (left margin) ----------
 
 ## "1. Twinkle Toes", his effect in blue, then ●●○ games left. Empty place: "2. ________".
-func _list_entry(number: int, p: StaffCard) -> VBoxContainer:
+func _list_entry(number: int, p: StaffCard, compact: bool = false) -> VBoxContainer:
 	var entry := VBoxContainer.new()
 	entry.add_theme_constant_override("separation", 0)
 	entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_size := COMPACT_NAME_SIZE if compact else LIST_NAME_SIZE
 	if p == null:
-		entry.add_child(_text("%d. ________" % number, _marker, LIST_NAME_SIZE, Color(LINE, 0.3)))
+		entry.add_child(_text("%d. ________" % number, _marker, name_size, Color(LINE, 0.3)))
 		return entry
-	entry.add_child(_text("%d. %s" % [number, p.display_name], _marker, LIST_NAME_SIZE, LINE))
-	var effect := _text(p.description, _hand, LIST_EFFECT_SIZE, NOTE_COLOURS["blue"])
-	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.custom_minimum_size.x = _margin_width()
+	entry.add_child(_text("%d. %s" % [number, p.display_name], _marker, name_size, LINE))
+	var effect := _text(p.description, _hand, COMPACT_EFFECT_SIZE if compact else LIST_EFFECT_SIZE,
+			NOTE_COLOURS["blue"])
+	if compact:
+		effect.clip_text = true                   ## one line, "…" if it's longer
+		effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		effect.custom_minimum_size.x = _margin_width()
+		effect.size.x = _margin_width()
+	else:
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		effect.custom_minimum_size.x = _margin_width()
 	entry.add_child(effect)
 	entry.add_child(_games_row(p))
 	return entry

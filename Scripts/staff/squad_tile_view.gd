@@ -9,6 +9,7 @@ extends Control
 ## (containers reset the scale/rotation of their own children).
 
 const PLAYER_HEIGHT := 112
+const COMPACT_HEIGHT := 86        ## with 4 or 5 players on the pitch: one line of description
 const COACH_HEIGHT := 72
 const PLAYER_FILL := Color("f3eedf")
 const PLAYER_EDGE := Color("d4a12a")
@@ -35,10 +36,10 @@ var _chip_box: PanelContainer = null   ## only special (ability) players have on
 var _chip: Label
 var _pips: Label
 
-func setup(data: StaffCard) -> void:
+func setup(data: StaffCard, compact: bool = false) -> void:
 	player = data
 	var is_coach := data.is_management()
-	custom_minimum_size.y = COACH_HEIGHT if is_coach else PLAYER_HEIGHT
+	custom_minimum_size.y = COACH_HEIGHT if is_coach else (COMPACT_HEIGHT if compact else PLAYER_HEIGHT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_card)
 	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -59,7 +60,7 @@ func setup(data: StaffCard) -> void:
 	text.add_child(_label(data.display_name.to_upper(), 20, COACH_INK if is_coach else PLAYER_INK))
 	var effect := _label(data.description, 14, COACH_EFFECT if is_coach else PLAYER_EFFECT)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.max_lines_visible = 2
+	effect.max_lines_visible = 1 if compact else 2
 	text.add_child(effect)
 	if is_coach:
 		return

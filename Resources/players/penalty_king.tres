@@ -15,4 +15,5 @@ display_name = "Penalty King"
 description = "Saves 25% of penalties"
 rarity = "uncommon"
 badge_type = "goalkeeper"
+position = "goalkeeper"
 abilities = Array[ExtResource("1_f5xno")]([SubResource("Resource_ok8fd")])

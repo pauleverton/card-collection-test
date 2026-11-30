@@ -16,4 +16,5 @@ display_name = "Super Sub"
 description = "From 75': every shot in the box goes in"
 rarity = "rare"
 badge_type = "attacking"
+position = "attack"
 abilities = Array[ExtResource("1_p5sfw")]([SubResource("Resource_soynd")])

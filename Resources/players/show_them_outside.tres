@@ -15,4 +15,6 @@ metadata/_custom_type_script = "uid://haw1djk8jn7y"
 script = ExtResource("3_oajxr")
 display_name = "Show them outside"
 description = "+20 when you track back in your box"
+badge_type = "defending"
+position = "defence"
 abilities = Array[ExtResource("1_7sjph")]([SubResource("Resource_ksgoq")])

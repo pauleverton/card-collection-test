@@ -7,7 +7,7 @@ extends Control
 ## top edge stays under the pin, which bounces), lifts and swings loose, then flies into his slot
 ## in your squad, which flashes gold. Nothing else on the board moves.
 ## Your squad along the bottom: 7 player slots and 2 coach slots; click one to sell.
-## "Start the season" goes to the hub. Everything is built in code; the scene is just this root node.
+## "Board meeting" opens the club upgrades (one a season). "Start the season" goes to the hub. Everything is built in code; the scene is just this root node.
 ## Each report sits in a plain holder (not a container), so it can tilt, move and scale.
 
 const BACKGROUND := Color("241c16")
@@ -61,6 +61,9 @@ const FALL_DRIFT := 60.0         ## up to this much sideways drift (px)
 ## ...then the new reports are pinned up.
 const PIN_UP_TIME := 0.28        ## a report settling onto the board
 const PIN_UP_GAP := 0.12         ## between one report and the next
+## The board meeting (club upgrades).
+const UPGRADE_CARD_SIZE := Vector2(300, 190)
+const BOUGHT_GREEN := Color("2f7a3a")
 const MARKER_FONT := "res://Images+themes/Themes/permanent_marker.ttf"
 const HAND_FONT := "res://Images+themes/Themes/kalam_bold.ttf"
 
@@ -76,6 +79,7 @@ var coaches_row: HBoxContainer   ## 2 coach slots
 var _paid_holders: Array = []    ## the transfer list's reports (in their holders)
 var _paid_slots: Array = []      ## the transfer list's empty pins (signed players)
 var busy := false                ## true while a report is moving on or off the board
+var _meeting: Control = null     ## the board meeting panel while it's open
 
 func _ready() -> void:
 	SaveState.save_run(scene_file_path)   ## arriving here is a safe point: Continue comes back to this screen
@@ -157,7 +161,14 @@ func _ready() -> void:
 	page.add_child(spacer)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.add_theme_constant_override("separation", 20)
 	page.add_child(buttons)
+	var meeting := Button.new()
+	meeting.text = "Board meeting"
+	meeting.custom_minimum_size = Vector2(300, 64)
+	meeting.pressed.connect(_open_board_meeting)
+	UiStyle.secondary(meeting)
+	buttons.add_child(meeting)
 	var start := Button.new()
 	start.text = "Start the season"
 	start.custom_minimum_size = Vector2(300, 64)
@@ -420,6 +431,93 @@ func _lift_out(report: Control) -> void:
 	report.get_parent().remove_child(report)
 	add_child(report)
 	report.global_position = start
+
+# ---------- Board meeting (club upgrades) ----------
+
+## The board meeting: every club upgrade, by track, in level order. The board approves one a
+## season. Opened over the transfer window; buying rebuilds it so the new state shows.
+func _open_board_meeting() -> void:
+	if busy:
+		return
+	_close_board_meeting()
+	_meeting = Control.new()
+	add_child(_meeting)
+	_meeting.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)          ## also stops clicks reaching the board underneath
+	_meeting.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var centre := CenterContainer.new()
+	_meeting.add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sheet := _panel(PAPER, CORK_FRAME, 4, 12, 32)
+	centre.add_child(sheet)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 16)
+	sheet.add_child(column)
+	column.add_child(_text("BOARD MEETING", _marker, 44, INK))
+	var line := "The board approves one upgrade a season."
+	if RunState.upgrade_bought_this_season and not RunState.upgrades.is_empty():
+		line = "Approved this season: %s. Come back next season." % RunState.upgrades.back().display_name
+	column.add_child(_text(line, _hand, 24, SOFT))
+	var tracks := RunState.upgrade_tracks()
+	for track in tracks:
+		column.add_child(_text(track.to_upper(), null, 20, SOFT))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		for u in tracks[track]:
+			row.add_child(_upgrade_card(u))
+		column.add_child(row)
+	var close := Button.new()
+	close.text = "Close"
+	close.custom_minimum_size = Vector2(200, 56)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close.pressed.connect(_close_board_meeting)
+	UiStyle.secondary(close)
+	column.add_child(close)
+
+func _close_board_meeting() -> void:
+	if _meeting != null:
+		remove_child(_meeting)
+		_meeting.queue_free()
+		_meeting = null
+
+## One upgrade: name, what it does, then a Buy button with the price, or why it can't be bought.
+func _upgrade_card(u: ClubUpgrade) -> PanelContainer:
+	var owned := RunState.upgrades.has(u)
+	var card := _panel(Color.WHITE, BOUGHT_GREEN if owned else RULED_LINE, 3, 10, 16)
+	card.custom_minimum_size = UPGRADE_CARD_SIZE
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	card.add_child(column)
+	column.add_child(_text(u.display_name, _marker, 28, INK))
+	var words := _text(u.description, _hand, 20, SOFT)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.custom_minimum_size.x = UPGRADE_CARD_SIZE.x - 32
+	words.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(words)
+	var blocker := RunState.upgrade_blocker(u)
+	if blocker == "":
+		var buy := Button.new()
+		buy.text = "Buy · %d coins" % u.price
+		buy.custom_minimum_size.y = 48
+		buy.pressed.connect(_buy_upgrade.bind(u))
+		UiStyle.primary(buy)
+		column.add_child(buy)
+	elif owned:
+		column.add_child(_text("✓ BOUGHT", null, 22, BOUGHT_GREEN))
+	else:
+		column.add_child(_text("%d coins · %s" % [u.price, blocker], null, 18, SOFT))
+	return card
+
+func _buy_upgrade(u: ClubUpgrade) -> void:
+	if RunState.upgrade_blocker(u) != "":
+		return
+	RunState.buy_upgrade(u)
+	SaveState.save_run(scene_file_path)      ## bought: saved straight away, so leaving can't undo it
+	message_label.text = "The board approved: %s" % u.display_name
+	coins_label.text = "%d coins" % CoinState.coins
+	_open_board_meeting()                    ## show it as bought
 
 func _start_season() -> void:
 	RunState.transfer_window_due = false

@@ -45,7 +45,7 @@ const STAGE_SIZE := Vector2(1920, 1080)
 const BACKGROUND := Color("0e1812")
 const SCOREBOARD_RECT := Rect2(0, 16, 1920, 170)     ## centred at the top
 const ROUND_RECT := Rect2(32, 26, 420, 80)           ## league + round, top-left corner
-const SQUAD_RECT := Rect2(32, 186, 300, 580)         ## players, then coaches, down the left
+const SQUAD_RECT := Rect2(32, 186, 300, 700)         ## players, then management, down the left (to just above the draw pile)
 const BAR_RECT := Rect2(356, 186, 1208, 44)          ## build-up / hold bar, above the pitch
 const PITCH_RECT := Rect2(356, 244, 1208, 522)       ## the pitch, under the bar
 const BOX_RECT := Rect2(356, 186, 1208, 580)         ## the box view: bar + pitch together (no bar in the box)
@@ -571,18 +571,19 @@ func _build_squad() -> void:
 	squad_bar.add_theme_constant_override("separation", SQUAD_GAP)
 	var players := RunState.match_players()
 	squad_bar.add_child(_squad_heading("ON THE PITCH",
-			"%d / %d" % [players.size(), RunState.MATCHDAY_PLAYERS], PLAYERS_COLOUR))
+			"%d / %d" % [players.size(), RunState.matchday_players()], PLAYERS_COLOUR))
+	var compact := players.size() > RunState.MATCHDAY_PLAYERS   ## 4 or 5 players: smaller tiles so all fit
 	for p in players:
-		_add_squad_tile(p)
+		_add_squad_tile(p, compact)
 	if not RunState.coaches().is_empty():
 		_dugout_heading = _squad_heading("DUGOUT", "coaches always play", COACHES_COLOUR)
 		squad_bar.add_child(_dugout_heading)
 		for c in RunState.coaches():
 			_add_squad_tile(c)
 
-func _add_squad_tile(staff: StaffCard) -> void:
+func _add_squad_tile(staff: StaffCard, compact: bool = false) -> void:
 	var tile := SquadTileView.new()
-	tile.setup(staff)
+	tile.setup(staff, compact)
 	if RunState.switched_off.has(staff) and not pitch.dropped.has(staff):
 		tile.modulate = Color(0.45, 0.45, 0.45)   ## switched off by the boss this match
 	squad_bar.add_child(tile)
