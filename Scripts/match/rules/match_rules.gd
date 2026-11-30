@@ -622,6 +622,8 @@ func coins_parts() -> Array:
 				"amount": goals * COINS_PER_GOAL})
 	if bonus_coins > 0:
 		parts.append({"count": "", "label": "Coach bonus", "amount": bonus_coins})
+	if RunState.gate_money() > 0:            ## your ground (club upgrades)
+		parts.append({"count": "", "label": "Gate money", "amount": RunState.gate_money()})
 	return parts
 
 func coins_earned() -> int:

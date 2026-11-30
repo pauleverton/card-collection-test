@@ -269,6 +269,17 @@ func transfer_list_size() -> int:
 	return total
 
 ## Can rares and specials turn up on the transfer list? (Scouting 2)
+## How built up your ground is: how many Ground upgrades you own (0 = playing in the park).
+func ground_level() -> int:
+	return upgrades.filter(func(u): return u.track == "Ground").size()
+
+## Gate money after every match, from the Ground upgrades you own.
+func gate_money() -> int:
+	var total := 0
+	for u in upgrades:
+		total += u.income_per_match
+	return total
+
 func scouts_rares() -> bool:
 	return upgrades.any(func(u): return u.scouts_rares)
 

@@ -22,3 +22,5 @@ extends Resource
 @export var extra_transfer_list: int = 0
 ## Rares and specials can turn up on the transfer list (otherwise commons and uncommons only).
 @export var scouts_rares: bool = false
+## Gate money: extra coins after every match (the Ground track), on top of what the result pays.
+@export var income_per_match: int = 0

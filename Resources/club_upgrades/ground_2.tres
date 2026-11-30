@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ClubUpgrade" format=3]
+
+[ext_resource type="Script" path="res://Scripts/club/club_upgrade.gd" id="1_club"]
+[ext_resource type="Resource" path="res://Resources/club_upgrades/ground_1.tres" id="2_ground1"]
+
+[resource]
+script = ExtResource("1_club")
+display_name = "Four stands"
+description = "A proper ground: +30 more coins every match (50 in all)"
+track = "Ground"
+level = 2
+price = 500
+requires = ExtResource("2_ground1")
+income_per_match = 30

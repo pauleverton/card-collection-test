@@ -16,6 +16,9 @@ extends Control
 const LEAGUE_TABLE := preload("res://Scenes/league_table_view.tscn")
 const COINS_VIEW := preload("res://Scenes/coins_view.tscn")
 
+var ground_view: GroundView             ## your ground round the pitch
+var _goals_cheered := -1                 ## goals the crowd has already celebrated (-1 = not counted yet)
+var _conceded_cheered := 0               ## their goals the away fans have already celebrated
 var pitch := MatchRules.new()
 var busy := false
 const OPENING_HAND := 5
@@ -535,7 +538,13 @@ func _build_layout() -> void:
 	## Middle: squad | bar + pitch (or the box view) | commentary.
 	_place(squad_bar, SQUAD_RECT)
 	_place(build_bar, BAR_RECT)
-	_place(pitch_strip, PITCH_RECT)
+	## Your ground round the pitch (it grows with the Ground upgrade); the pitch sits inside it.
+	ground_view = GroundView.new()
+	_place(ground_view, PITCH_RECT)
+	ground_view.level = RunState.ground_level()
+	_place(pitch_strip, Rect2(PITCH_RECT.position + ground_view.pitch_rect().position, ground_view.pitch_rect().size))
+	stage.move_child(ground_view, mini(ground_view.get_index(), pitch_strip.get_index()))   ## behind the pitch
+	pitch_strip.worn = RunState.ground_level() == 0          ## a park pitch
 	_place(box_view, BOX_RECT)
 	_place(our_box_view, BOX_RECT)
 	_style_build_bar()
@@ -716,6 +725,16 @@ func refresh_all() -> float:
 	box_view.show_state(pitch)
 	our_box_view.show_state(pitch)
 	pitch_strip.visible = not box_view.visible and not our_box_view.visible   ## a box view takes the strip's place
+	ground_view.visible = pitch_strip.visible
+	if _goals_cheered < 0:                   ## first look: count what's there already (a boss can start a goal up)
+		_goals_cheered = pitch.goals
+		_conceded_cheered = pitch.conceded
+	if pitch.goals > _goals_cheered:         ## you've scored: your fans go up
+		_goals_cheered = pitch.goals
+		ground_view.celebrate()
+	elif pitch.conceded > _conceded_cheered: ## they've scored: the away end goes up
+		_conceded_cheered = pitch.conceded
+		ground_view.celebrate(false)
 	for tile in squad_tiles:
 		tile.show_state(pitch)                   ## ability chips: ON / FROM 75' / WHEN LOSING
 	_show_info(pitch.minute)

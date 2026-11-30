@@ -8,6 +8,12 @@ extends Control
 
 ## The drawing's own dice, so animations never use up the match's (saved) luck.
 var _rng := RandomNumberGenerator.new()
+## A park pitch: worn patches in the goalmouths and the centre circle (set by match_screen from the
+## Ground upgrade; a proper ground's pitch is kept in good nick).
+var worn := false:
+	set(value):
+		worn = value
+		queue_redraw()
 
 const GRASS_A := Color("24482d")
 const GRASS_B := Color("284f31")
@@ -116,6 +122,8 @@ func _draw() -> void:
 			grass = GRASS_OURS if _ours else GRASS_THEIRS
 		draw_rect(Rect2(i * zone_w, 0, zone_w, h), grass)
 	draw_rect(Rect2(_zone * zone_w, 0, zone_w, 5), accent)
+	if worn:
+		_draw_wear(w, h)
 	_draw_markings(w, h)
 
 	## Zone names along the bottom.
@@ -200,6 +208,15 @@ func _show_banner() -> void:
 	_banner_colour = GOLD if _shot_scored else RED
 	banner_scale = 1.3
 	create_tween().tween_property(self, "banner_scale", 1.0, SettingsState.t(0.25))
+
+## Bare, muddy patches where a park pitch gets the most use: both goalmouths and the middle.
+func _draw_wear(w: float, h: float) -> void:
+	var patches := RandomNumberGenerator.new()
+	patches.seed = 11                            ## the same mud every time
+	for centre in [Vector2(MARGIN + 34, h / 2), Vector2(w - MARGIN - 34, h / 2), Vector2(w / 2, h / 2)]:
+		for k in 7:
+			draw_circle(centre + Vector2(patches.randf_range(-26, 26), patches.randf_range(-44, 44)),
+					patches.randf_range(10, 22), Color(0.42, 0.31, 0.2, 0.3))
 
 ## Touchlines, halfway line, centre circle, both boxes, six-yard boxes, spots and goals.
 func _draw_markings(w: float, h: float) -> void:
