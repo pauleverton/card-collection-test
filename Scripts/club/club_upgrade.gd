@@ -2,7 +2,7 @@
 class_name ClubUpgrade
 extends Resource
 ## Something the club buys once and keeps for the rest of the run (like Balatro's vouchers).
-## Bought in the transfer window's board meeting: one upgrade a season. Upgrades with the same
+## Bought in the transfer window's board meeting (how many a season: RunState.upgrades_allowed()). Upgrades with the same
 ## Track are its levels (Player slots 1 = a 4th player, 2 = a 5th); a level can need the one
 ## before it. Files live in Resources/club_upgrades/ and are picked up automatically.
 
@@ -24,3 +24,9 @@ extends Resource
 @export var scouts_rares: bool = false
 ## Gate money: extra coins after every match (the Ground track), on top of what the result pays.
 @export var income_per_match: int = 0
+## More club upgrades allowed each transfer window (the Board track).
+@export var extra_upgrades_per_season: int = 0
+## No limit at all on club upgrades each window (only your coins).
+@export var no_upgrade_limit: bool = false
+## Percent off club upgrades and transfer fees (selling prices don't change).
+@export var discount_percent: int = 0

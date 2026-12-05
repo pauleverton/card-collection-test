@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="ScoutingMap" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="ScoutingMap" format=3 uid="uid://bmt7tdd240n41"]
 
-[ext_resource type="Script" path="res://Scripts/screen/scouting_map.gd" id="1"]
-[ext_resource type="Texture2D" path="res://Images+themes/Scouting/national_map.png" id="2"]
+[ext_resource type="Script" uid="uid://x1jxl3ntu5nq" path="res://Scripts/screen/scouting_map.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://b77kn6i8leevb" path="res://Images+themes/Scouting/national_map.png" id="2"]
 
 [resource]
 script = ExtResource("1")

@@ -203,11 +203,13 @@ const TRANSFER_SCENE := "res://Scenes/transfer_window_screen.tscn"
 ## True from the end of a season (or the start of a run) until "Start the season".
 var transfer_window_due := false
 
+## What signing him costs (after any discount from club upgrades).
 func staff_price(s: StaffCard) -> int:
-	return STAFF_PRICE.get(s.rarity, 150)
+	return discounted(STAFF_PRICE.get(s.rarity, 150))
 
+## Selling always gets half the FULL price: a discount doesn't make your players worth less.
 func sell_price(s: StaffCard) -> int:
-	return int(staff_price(s) / 2.0)
+	return int(STAFF_PRICE.get(s.rarity, 150) / 2.0)
 
 ## A season is about to start: fill the transfer window and send the player there next.
 func start_preseason() -> void:
@@ -236,7 +238,7 @@ var scouts_used := 0
 ## Fill the window: free agents first, then the transfer list (never the same player twice).
 func open_transfer_window() -> void:
 	scouts_used = 0
-	upgrade_bought_this_season = false   ## the board approves one upgrade a season
+	upgrades_bought_this_season = 0      ## the board meets again: a fresh allowance
 	var players_left := _load_folder(PLAYER_FOLDER).filter(
 			func(s): return not squad.has(s) and not RARE_RARITIES.has(s.rarity))
 	free_agents = _pick_by_rarity(players_left, TRANSFER_FREE, FREE_RARITY_WEIGHTS)
@@ -365,7 +367,47 @@ func duplicate_card(index: int) -> void:
 # ---------- Club upgrades (bought in the transfer window's board meeting) ----------
 
 var upgrades: Array = []                  ## club upgrades bought this run (saved as file paths)
-var upgrade_bought_this_season := false   ## one a season: reset when the transfer window opens
+## How many club upgrades the board approves each transfer window at the start of a run.
+## Board upgrades add to it. (A difficulty level could change it later, in upgrades_allowed().)
+const UPGRADES_PER_SEASON := 1
+## "No limit" is just a number you'll never reach.
+const NO_UPGRADE_LIMIT := 999
+## The most any discounts can add up to, so nothing is ever free.
+const MAX_DISCOUNT := 75
+var upgrades_bought_this_season := 0      ## reset when the transfer window opens
+
+## Counts what you own, so a Board upgrade works the moment you buy it.
+func upgrades_allowed() -> int:
+	var allowed := UPGRADES_PER_SEASON
+	for u in upgrades:
+		if u.no_upgrade_limit:
+			return NO_UPGRADE_LIMIT
+		allowed += u.extra_upgrades_per_season
+	return allowed
+
+func upgrades_unlimited() -> bool:
+	return upgrades_allowed() >= NO_UPGRADE_LIMIT
+
+func upgrades_left() -> int:
+	return maxi(upgrades_allowed() - upgrades_bought_this_season, 0)
+
+## Percent off club upgrades and transfer fees, from the club upgrades you own.
+func discount_percent() -> int:
+	var total := 0
+	for u in upgrades:
+		total += u.discount_percent
+	return mini(total, MAX_DISCOUNT)
+
+## A full price with the discount taken off, rounded to the nearest 5 coins.
+## Every price that can be discounted goes through here, so what's shown is what you pay.
+func discounted(full_price: int) -> int:
+	if discount_percent() == 0:
+		return full_price
+	return int(round(full_price * (100 - discount_percent()) / 500.0)) * 5
+
+func upgrade_price(u: ClubUpgrade) -> int:
+	return discounted(u.price)
+
 
 ## Every club upgrade there is, grouped by track: {"Player slots": [level 1, level 2], ...}.
 func upgrade_tracks() -> Dictionary:
@@ -384,17 +426,17 @@ func upgrade_blocker(u: ClubUpgrade) -> String:
 		return "Bought"
 	if u.requires != null and not upgrades.has(u.requires):
 		return "Needs %s first" % u.requires.display_name
-	if upgrade_bought_this_season:
+	if upgrades_left() == 0:
 		return "Next season"
-	if not CoinState.can_afford(u.price):
+	if not CoinState.can_afford(upgrade_price(u)):
 		return "Not enough coins"
 	return ""
 
 func buy_upgrade(u: ClubUpgrade) -> void:
-	CoinState.deduct_coins(u.price)
+	CoinState.deduct_coins(upgrade_price(u))
 	upgrades.append(u)
-	upgrade_bought_this_season = true
-
+	upgrades_bought_this_season += 1
+	
 # ---------- Saving (save_state.gd decides where and when) ----------
 
 ## Write this run's deck, squad and week down. Cards and staff go in as file paths.
@@ -416,7 +458,7 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("run", "match_seed", match_seed)
 	cfg.set_value("run", "run_seed", run_seed)
 	cfg.set_value("run", "upgrades", SaveState.paths(upgrades))
-	cfg.set_value("run", "upgrade_bought_this_season", upgrade_bought_this_season)
+	cfg.set_value("run", "upgrades_bought_this_season", upgrades_bought_this_season)
 
 ## Read it back (the second value in each get_value is what to use if it's missing).
 func load_from(cfg: ConfigFile) -> void:
@@ -438,4 +480,4 @@ func load_from(cfg: ConfigFile) -> void:
 	match_seed = cfg.get_value("run", "match_seed", 0)
 	run_seed = cfg.get_value("run", "run_seed", randi())   ## (a save from before run seeds: pick one now)
 	upgrades = SaveState.load_paths(cfg.get_value("run", "upgrades", []))
-	upgrade_bought_this_season = cfg.get_value("run", "upgrade_bought_this_season", false)
+	upgrades_bought_this_season = cfg.get_value("run", "upgrades_bought_this_season", false)

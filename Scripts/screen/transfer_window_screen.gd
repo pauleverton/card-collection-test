@@ -923,9 +923,20 @@ func _open_board_meeting() -> void:
 	column.add_theme_constant_override("separation", 16)
 	sheet.add_child(column)
 	column.add_child(_text("BOARD MEETING", _marker, 44, INK))
-	var line := "The board approves one upgrade a season."
-	if RunState.upgrade_bought_this_season and not RunState.upgrades.is_empty():
-		line = "Approved this season: %s. Come back next season." % RunState.upgrades.back().display_name
+	var allowed := RunState.upgrades_allowed()
+	var bought := RunState.upgrades_bought_this_season
+	var line := "The board approves %d upgrade%s a season." % [allowed, "" if allowed == 1 else "s"]
+	if RunState.upgrades_unlimited():
+		line = "The board backs you: buy whatever you can afford."
+	elif bought > 0:
+		var names: Array = RunState.upgrades.slice(-bought).map(func(u): return u.display_name)
+		line = "Approved this season: %s." % ", ".join(PackedStringArray(names))
+		if RunState.upgrades_left() > 0:
+			line += " %d more allowed." % RunState.upgrades_left()
+		else:
+			line += " Come back next season."
+	if RunState.discount_percent() > 0:
+		line += " %d%% off upgrades and transfer fees." % RunState.discount_percent()
 	column.add_child(_text(line, _hand, 24, SOFT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
@@ -989,13 +1000,13 @@ func _upgrade_card(track: String, levels: Array) -> PanelContainer:
 	var blocker := RunState.upgrade_blocker(next)
 	if blocker == "":
 		var buy := Button.new()
-		buy.text = "Buy · %d coins" % next.price
+		buy.text = "Buy · %d coins" % RunState.upgrade_price(next)
 		buy.custom_minimum_size.y = 48
 		buy.pressed.connect(_buy_upgrade.bind(next))
 		UiStyle.primary(buy)
 		body.add_child(buy)
 	else:
-		body.add_child(_text("%d coins · %s" % [next.price, blocker], null, 18, SOFT))
+		body.add_child(_text("%d coins · %s" % [RunState.upgrade_price(next), blocker], null, 18, SOFT))
 	return card
 
 func _buy_upgrade(u: ClubUpgrade) -> void:
@@ -1086,7 +1097,7 @@ func _dev_next_season() -> void:
 ## Back to no upgrades at all (coins spent on them aren't given back).
 func _dev_clear_upgrades() -> void:
 	RunState.upgrades.clear()
-	RunState.upgrade_bought_this_season = false
+	RunState.upgrades_bought_this_season = 0
 	RunState._roll_transfer_list()           ## no Scouting now, so this empties the list
 	_dev_refresh("DEV: upgrades cleared")
 

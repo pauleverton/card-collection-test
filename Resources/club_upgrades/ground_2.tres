@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="ClubUpgrade" format=3]
+[gd_resource type="Resource" script_class="ClubUpgrade" format=3 uid="uid://dgnaaylevgr1x"]
 
-[ext_resource type="Script" path="res://Scripts/club/club_upgrade.gd" id="1_club"]
+[ext_resource type="Script" uid="uid://ccam2rbiperf8" path="res://Scripts/club/club_upgrade.gd" id="1_club"]
 [ext_resource type="Resource" path="res://Resources/club_upgrades/ground_1.tres" id="2_ground1"]
 
 [resource]
