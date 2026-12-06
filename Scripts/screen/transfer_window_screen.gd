@@ -937,6 +937,8 @@ func _open_board_meeting() -> void:
 			line += " Come back next season."
 	if RunState.discount_percent() > 0:
 		line += " %d%% off upgrades and transfer fees." % RunState.discount_percent()
+	if RunState.board_favour:
+		line += " Board favour: your next upgrade is half price."
 	column.add_child(_text(line, _hand, 24, SOFT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)

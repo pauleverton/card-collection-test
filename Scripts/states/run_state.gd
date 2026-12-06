@@ -64,6 +64,7 @@ func new_run() -> void:
 	squad.clear()
 	picked.clear()
 	upgrades.clear()
+	board_favour = false
 	team_name = ""
 	start_preseason()                ## every run starts with a transfer window
 	roll_training()
@@ -215,6 +216,7 @@ func sell_price(s: StaffCard) -> int:
 func start_preseason() -> void:
 	open_transfer_window()
 	transfer_window_due = true
+	forfeits_this_season = 0
 
 ## Where to go after the menu, a match or the reward screen: the transfer window when a
 ## season is about to start, otherwise the hub.
@@ -322,6 +324,7 @@ var run_seed := 0
 func roll_training() -> void:
 	training_activity = _weighted_pick(TRAINING_WEIGHTS)
 	week_choice = ""
+	forfeit_reward = _weighted_pick(FORFEIT_REWARDS)   ## what forfeiting this week's match would give
 	training_offers = reward_options(TRAINING_NEW_CARDS) if training_activity == "new_card" else []	
 
 ## Why this week's activity can't be done ("" = it can).
@@ -364,6 +367,105 @@ func duplicate_card(index: int) -> void:
 	
 	
 
+# ---------- After a match (played or forfeited) ----------
+
+## Everything a result changes for the run, in one place for the match screen and a forfeit.
+## `outcome` is what LeagueState.record_match_result() returned. Saves, and returns the screen
+## to go to next. Don't call it when the run is over (the saved run has already been deleted).
+func after_match(outcome: Dictionary, won: bool, scored: int, conceded: int, opponent: String) -> String:
+	last_result = {"scored": scored, "conceded": conceded, "opponent": opponent}
+	roll_training()                          ## a new week: this week's training activity
+	if outcome["season_ended"]:
+		start_preseason()                    ## promoted: the transfer window opens before the new season
+	var screen := next_break_screen()
+	if won:
+		reward_offers = reward_options()     ## rolled now and saved: no re-rolling
+		screen = "res://Scenes/reward_screen.tscn"
+	SaveState.save_run(screen)
+	return screen
+
+## Is the run over after this result? Not promoted (or out of reach), or the final tournament won.
+func run_over_after(outcome: Dictionary, was_final_tournament: bool) -> bool:
+	return outcome["season_ended"] and (not outcome["promoted"] or was_final_tournament)
+
+# ---------- Forfeiting a match (from the hub) ----------
+
+## Matches you can forfeit each season (never the favourites). Tune it here.
+const FORFEITS_PER_SEASON := 1
+## What forfeiting can give you, rolled each week with the training activity: {reward: weight}.
+const FORFEIT_REWARDS := {"coins": 50, "fresh_legs": 20, "card_upgrade": 20, "board_favour": 10}
+const FORFEIT_COINS := 150
+## A forfeit goes down as this score.
+const FORFEIT_SCORE := Vector2i(0, 3)
+var forfeits_this_season := 0
+var forfeit_reward := ""                  ## this week's reward (a key of FORFEIT_REWARDS)
+var board_favour := false                 ## the next club upgrade is half price
+
+## This week's reward, or coins if it can't be used right now (nothing to upgrade, nobody tired).
+func current_forfeit_reward() -> String:
+	match forfeit_reward:
+		"fresh_legs":
+			if _tired_players().is_empty():
+				return "coins"
+		"card_upgrade":
+			if not deck.any(func(c): return c.can_upgrade()):
+				return "coins"
+		"board_favour":
+			if board_favour:
+				return "coins"           ## already have it
+		"":
+			return "coins"
+	return forfeit_reward
+
+func forfeit_reward_text(reward: String) -> String:
+	match reward:
+		"fresh_legs":
+			return "Fresh legs: everyone who's played this season gets +1 game"
+		"card_upgrade":
+			return "Extra training: a random card in your deck is upgraded"
+		"board_favour":
+			return "Board favour: your next club upgrade is half price"
+	return "Compensation: %d coins" % FORFEIT_COINS
+
+## Why this week's match can't be forfeited ("" = it can).
+func forfeit_blocker() -> String:
+	var opponent := LeagueState.next_opponent()
+	if opponent == null:
+		return "No match to forfeit"
+	if opponent.is_favourite:
+		return "You can't forfeit against the favourites"
+	if forfeits_this_season >= FORFEITS_PER_SEASON:
+		return "Already forfeited %d this season" % FORFEITS_PER_SEASON
+	return ""
+
+## Give this week's forfeit reward. Returns what happened, for the screen.
+func give_forfeit_reward() -> String:
+	var reward := current_forfeit_reward()
+	forfeits_this_season += 1
+	match reward:
+		"fresh_legs":
+			var tired := _tired_players()
+			for p in tired:
+				LeagueState.give_appearance(p)
+			return "Fresh legs: %d player%s +1 game" % [tired.size(), "" if tired.size() == 1 else "s"]
+		"card_upgrade":
+			var options: Array = []
+			for i in deck.size():
+				if deck[i].can_upgrade():
+					options.append(i)
+			var index: int = options.pick_random()
+			var before: String = deck[index].display_name
+			upgrade_card(index)
+			return "Extra training: %s became %s" % [before, deck[index].display_name]
+		"board_favour":
+			board_favour = true
+			return "Board favour: your next club upgrade is half price"
+	CoinState.add_coins(FORFEIT_COINS)
+	return "Compensation: +%d coins" % FORFEIT_COINS
+
+func _tired_players() -> Array:
+	return players().filter(func(p): return LeagueState.appearances_left(p) < p.max_appearances())
+
 # ---------- Club upgrades (bought in the transfer window's board meeting) ----------
 
 var upgrades: Array = []                  ## club upgrades bought this run (saved as file paths)
@@ -405,8 +507,12 @@ func discounted(full_price: int) -> int:
 		return full_price
 	return int(round(full_price * (100 - discount_percent()) / 500.0)) * 5
 
+## The board's favour (from a forfeit) halves the next one, on top of any discount.
 func upgrade_price(u: ClubUpgrade) -> int:
-	return discounted(u.price)
+	var price := discounted(u.price)
+	if board_favour:
+		price = int(round(price / 10.0)) * 5
+	return price
 
 
 ## Every club upgrade there is, grouped by track: {"Player slots": [level 1, level 2], ...}.
@@ -434,6 +540,7 @@ func upgrade_blocker(u: ClubUpgrade) -> String:
 
 func buy_upgrade(u: ClubUpgrade) -> void:
 	CoinState.deduct_coins(upgrade_price(u))
+	board_favour = false                 ## used up
 	upgrades.append(u)
 	upgrades_bought_this_season += 1
 	
@@ -459,6 +566,9 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("run", "run_seed", run_seed)
 	cfg.set_value("run", "upgrades", SaveState.paths(upgrades))
 	cfg.set_value("run", "upgrades_bought_this_season", upgrades_bought_this_season)
+	cfg.set_value("run", "forfeits_this_season", forfeits_this_season)
+	cfg.set_value("run", "forfeit_reward", forfeit_reward)
+	cfg.set_value("run", "board_favour", board_favour)
 
 ## Read it back (the second value in each get_value is what to use if it's missing).
 func load_from(cfg: ConfigFile) -> void:
@@ -480,4 +590,7 @@ func load_from(cfg: ConfigFile) -> void:
 	match_seed = cfg.get_value("run", "match_seed", 0)
 	run_seed = cfg.get_value("run", "run_seed", randi())   ## (a save from before run seeds: pick one now)
 	upgrades = SaveState.load_paths(cfg.get_value("run", "upgrades", []))
-	upgrades_bought_this_season = cfg.get_value("run", "upgrades_bought_this_season", false)
+	upgrades_bought_this_season = cfg.get_value("run", "upgrades_bought_this_season", 0)
+	forfeits_this_season = cfg.get_value("run", "forfeits_this_season", 0)
+	forfeit_reward = cfg.get_value("run", "forfeit_reward", "coins")
+	board_favour = cfg.get_value("run", "board_favour", false)

@@ -3,6 +3,8 @@ extends Control
 ## on the right, this week's choice as two big buttons:
 ##   TRAIN (pay, then do this week's one activity at the training ground, then back here)
 ##   REST & GO TO MATCH (free: a random player who has played gets +1 game this season)
+## Under them, a slim FORFEIT bar: lose this match 0-3 and take this week's reward instead
+## (once a season, never against the favourites); a second click confirms.
 ## After training, the bottom button just says "Go to match". The team sheet has no way back.
 ## Everything is built in code; the scene is just this root node.
 
@@ -23,6 +25,12 @@ const REST_FILL := Color("142338")
 const REST_EDGE := Color("7fb3ff")
 const REST_TEXT := Color("a9c3e8")
 const DISABLED := Color(1, 1, 1, 0.5)
+const FORFEIT_FILL := Color("2a1a14")
+const FORFEIT_EDGE := Color("8a5a3c")
+const RED := Color("8b1e1e")
+const MAIN_MENU_SCENE := "res://Scenes/main_menu.tscn"
+var _forfeit_armed := false               ## first click done: the next one forfeits
+var _forfeit_words: Label
 const ACTIVITIES := {
 	"new_card": ["New card", "Pick one of %d new cards for your deck." % RunState.TRAINING_NEW_CARDS],
 	"upgrade": ["Upgrade a card", "Pick one card in your deck and improve it."],
@@ -96,6 +104,7 @@ func _ready() -> void:
 	main.add_child(right)
 	right.add_child(_train_button())
 	right.add_child(_match_button())
+	right.add_child(_forfeit_button())
 
 ## Top: go to training (activity, what it does, cost) — or "trained" once done.
 func _train_button() -> Button:
@@ -140,6 +149,107 @@ func _match_button() -> Button:
 	button.pressed.connect(_to_team_sheet)
 	_ignore_mouse(button)
 	return button
+
+## Bottom, slim: forfeit this week's match for a reward you can see before deciding.
+func _forfeit_button() -> Button:
+	var button := _big_button(FORFEIT_FILL, FORFEIT_EDGE)
+	button.size_flags_vertical = Control.SIZE_FILL
+	button.custom_minimum_size.y = 130
+	var box := _inner(button)
+	box.add_theme_constant_override("separation", 4)
+	var opponent := LeagueState.next_opponent()
+	box.add_child(_label("FORFEIT  ·  LOSE %d-%d%s" % [RunState.FORFEIT_SCORE.x, RunState.FORFEIT_SCORE.y,
+			"" if opponent == null else " TO " + opponent.team_name.to_upper()], 20, WARN))
+	var reason := RunState.forfeit_blocker()
+	_forfeit_words = _label(reason if reason != "" else \
+			RunState.forfeit_reward_text(RunState.current_forfeit_reward()), 26, WHITE)
+	box.add_child(_forfeit_words)
+	if reason != "":
+		button.disabled = true
+		button.modulate = DISABLED
+	button.pressed.connect(_forfeit)
+	_ignore_mouse(button)
+	return button
+
+## First click: ask to be sure (it can't be undone). Second click: forfeit.
+func _forfeit() -> void:
+	if not _forfeit_armed:
+		_forfeit_armed = true
+		_forfeit_words.text = "Click again to forfeit (can't be undone)"
+		_forfeit_words.add_theme_color_override("font_color", WARN)
+		return
+	var opponent := LeagueState.next_opponent()
+	var opponent_name := opponent.team_name if opponent != null else "Them"
+	var got := RunState.give_forfeit_reward()
+	var was_final := LeagueState.is_final_tournament()
+	var tournament := LeagueState.current_tournament_name()
+	var score := RunState.FORFEIT_SCORE
+	var outcome := LeagueState.record_match_result(score.x, score.y, "loss")
+	var run_over := RunState.run_over_after(outcome, was_final)
+	var next_screen := ""
+	if not run_over:
+		next_screen = RunState.after_match(outcome, false, score.x, score.y, opponent_name)
+	_show_forfeit_result(opponent_name, got, outcome, tournament, run_over, next_screen)
+
+## Like the match's full-time panel: the score, what you got, the round's results and the table.
+func _show_forfeit_result(opponent_name: String, got: String, outcome: Dictionary, tournament: String,
+		run_over: bool, next_screen: String) -> void:
+	var overlay := ColorRect.new()
+	overlay.color = RED if run_over else Color(0.1, 0.1, 0.1)
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   ## also blocks clicks underneath
+	var centre := CenterContainer.new()
+	overlay.add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 20)
+	column.custom_minimum_size.x = 1000
+	centre.add_child(column)
+	var score := RunState.FORFEIT_SCORE
+	column.add_child(_centred(_label("FORFEITED: %s %d - %d %s" % [LeagueState.your_name(), score.x,
+			score.y, opponent_name], 40, WHITE)))
+	column.add_child(_centred(_label(got, 28, GOLD)))
+	var place := _ordinal(outcome["position"])
+	if outcome["out_of_reach"]:
+		column.add_child(_centred(_label("You can't finish top any more (%s with %d pts). RUN OVER." \
+				% [place, outcome["final_points"]], 28, WHITE)))
+	elif outcome["season_ended"] and not outcome["promoted"]:
+		column.add_child(_centred(_label("Season over: finished %s with %d pts. Only 1st goes up. RUN OVER." \
+				% [place, outcome["final_points"]], 28, WHITE)))
+	elif outcome["season_ended"]:
+		column.add_child(_centred(_label("CHAMPIONS! Promoted from %s with %d pts!" \
+				% [tournament, outcome["final_points"]], 28, GOLD)))
+	for r in outcome["results"]:
+		if not r["yours"]:
+			column.add_child(_centred(_label("%s %d - %d %s" % [r["home"], r["home_goals"],
+					r["away_goals"], r["away"]], 24, GREY)))
+	var table_view = LEAGUE_TABLE.instantiate()
+	column.add_child(table_view)
+	table_view.refresh(outcome["standings"])
+	var go := Button.new()
+	go.text = "Start a new run" if run_over else "Continue"
+	go.custom_minimum_size.y = 64
+	go.add_theme_font_size_override("font_size", 28)
+	go.focus_mode = Control.FOCUS_NONE
+	UiStyle.primary(go)
+	column.add_child(go)
+	go.pressed.connect(func():
+		if run_over:
+			RunState.start_with_team_name = true     ## the menu opens the name box straight away
+			get_tree().change_scene_to_file(MAIN_MENU_SCENE)
+		else:
+			get_tree().change_scene_to_file(next_screen))
+
+func _centred(label: Label) -> Label:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return label
+
+func _ordinal(n: int) -> String:
+	match n:
+		1: return "1st"
+		2: return "2nd"
+		3: return "3rd"
+	return "%dth" % n
 
 func _train() -> void:
 	CoinState.deduct_coins(RunState.TRAINING_COST)

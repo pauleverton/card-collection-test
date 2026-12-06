@@ -274,12 +274,25 @@ func record_match_result(player_goals: int, opponent_goals: int, your_result: St
 	round_results.append(results)
 	matches_played += 1
 
-	var outcome := {"season_ended": false, "promoted": false,
+	var outcome := {"season_ended": false, "promoted": false, "out_of_reach": false,
 			"final_points": your_points(), "position": position_of(YOU),
 			"standings": standings(), "results": results, "fixtures": your_fixtures()}
 	if matches_played >= matches_per_season():
 		_resolve_season(outcome)
+	elif not can_still_finish_top():
+		outcome["season_ended"] = true       ## top spot is out of reach: the run ends now
+		outcome["out_of_reach"] = true
+		CareerState.end_run(false)
 	return outcome
+
+## Can you still finish 1st? Your best possible total (win every match left) against everyone
+## else's points now. Level on points still counts as possible: goal difference could decide it.
+func can_still_finish_top() -> bool:
+	var best := your_points() + POINTS_WIN * matches_remaining()
+	for i in table.size():
+		if i != YOU and table[i]["points"] > best:
+			return false
+	return true
 	
 ## DEBUG (T key): play every round except the last as wins for you, so the match in progress
 ## becomes the season's final one. (The match keeps the opponent ratings it kicked off with.)

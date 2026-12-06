@@ -425,6 +425,10 @@ func _show_full_time() -> void:
 		continue_button.text = "Start a new run"
 	elif league_result["season_ended"] and league_result["promoted"]:
 		league_line = "CHAMPIONS! Promoted from %s with %d pts!" % [tournament, points]
+	elif league_result["out_of_reach"]:
+		league_line = "You can't finish top any more (%s with %d pts). Only 1st goes up. RUN OVER." % [place, points]
+		full_time_background.color = Color("8b1e1e")   # run over: red
+		continue_button.text = "Start a new run"
 	elif league_result["season_ended"]:
 		league_line = "Season over: finished %s with %d pts. Only 1st goes up. RUN OVER." % [place, points]
 		full_time_background.color = Color("8b1e1e")   # run over: red
@@ -485,20 +489,11 @@ func _ordinal(n: int) -> String:
 ## Everything the result changes, done the moment full time is shown (not when Continue is pressed)
 ## and saved straight away, so quitting at full time can't undo the result.
 func _after_the_match() -> void:
-	var season_ended: bool = league_result["season_ended"]
-	run_over = season_ended and (not league_result["promoted"] or was_final_tournament)
+	run_over = RunState.run_over_after(league_result, was_final_tournament)
 	if run_over:
 		return                               ## CareerState.end_run() has already deleted the saved run
-	RunState.last_result = {"scored": pitch.goals, "conceded": pitch.conceded, "opponent": _opponent_name()}
-	RunState.roll_training()                 ## a new week: this week's training activity
-	if season_ended:
-		RunState.start_preseason()           ## promoted: the transfer window opens before the new season
-	if pitch.result() == "win":
-		RunState.reward_offers = RunState.reward_options()   ## rolled now and saved: no re-rolling
-		next_screen = "res://Scenes/reward_screen.tscn"
-	else:
-		next_screen = RunState.next_break_screen()
-	SaveState.save_run(next_screen)
+	next_screen = RunState.after_match(league_result, pitch.result() == "win",
+			pitch.goals, pitch.conceded, _opponent_name())
 
 func _on_continue() -> void:
 	if run_over:
