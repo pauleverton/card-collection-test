@@ -32,9 +32,7 @@ var our_box_view := OurBoxView.new()   ## your box: they attack, you react
 var lunge_button := Button.new()       ## your box: throw a random card in (a desperate lunge)
 const LUNGE_RECT := Rect2(1588, 796, 170, 110)   ## above the action button
 var scoreboard := ScoreboardView.new()
-var squad_bar := VBoxContainer.new()     ## the matchday squad, down the left
-var squad_tiles: Array = []              ## the SquadTileViews in squad_bar (not the headings)
-var _dugout_heading: Control = null      ## players always go above this
+var squad_view := SquadView.new()       ## the matchday squad, down the left
 var energy_label := Label.new()
 var stage := Control.new()               ## holds the whole match screen, see _build_layout()
 var _action_minute := 0                  ## the minute on the clock when you last acted (for the commentary log)
@@ -58,10 +56,6 @@ const DRAW_RECT := Rect2(32, 898, 110, 150)          ## bottom-left
 const ENERGY_RECT := Rect2(162, 948, 170, 60)        ## next to the draw pile
 const DISCARD_RECT := Rect2(1778, 898, 110, 150)     ## bottom-right
 const ACTION_RECT := Rect2(1588, 918, 170, 110)      ## Shoot or Let them through (never both at once)
-const SQUAD_GAP := 8                                 ## space between the tiles and headings
-const PLAYERS_COLOUR := Color("f2b233")              ## "ON THE PITCH" heading
-const COACHES_COLOUR := Color("7fb2f0")              ## "DUGOUT" heading
-const HEADING_NOTE := Color("8fa190")
 const BUILD_COLOUR := Color("f2b233")                ## bar: your build-up
 const HOLD_COLOUR := Color("5fbf77")                 ## bar: holding their attack
 const NOBODY_BACK_COLOUR := Color("e0574a")          ## bar: no defence at all
@@ -102,7 +96,7 @@ func _ready() -> void:
 		_say("★ Boss effect: %s" % Commentary.boss_text(pitch))
 		if not pitch.has_ball:
 			_say("They kick off. Win the ball back.")
-	_build_squad()
+	squad_view.build(pitch)
 	_build_layout()
 	_kick_off()
 	
@@ -110,7 +104,7 @@ func _ready() -> void:
 ## (up to MAX_REDEALS times). If it's still unplayable after that, you lose the ball as normal.
 func _kick_off() -> void:
 	busy = true
-	await _drop_roulette()
+	await squad_view.drop_roulette(pitch, _say)
 	await _refresh_and_wait()
 	var redeals := 0
 	while pitch.hand_is_unplayable() and redeals < MAX_REDEALS:
@@ -124,43 +118,6 @@ func _kick_off() -> void:
 	if not events.is_empty():
 		_after_action(events)
 		
-const DROPPED_COLOUR := Color("ff5a4a")
-const SPIN_LAPS := 2                ## times the spotlight goes all the way round before slowing
-
-## Stoke: a spotlight runs down your players, slowing down, and stops on each one the rules
-## dropped. That tile pops "DROPPED!" and greys out. Before the hand is dealt.
-func _drop_roulette() -> void:
-	if pitch.dropped.is_empty():
-		return
-	await get_tree().process_frame       ## let the tiles get their size first (for the pop)
-	_say("Who misses out?")
-	## In the spin: player tiles that weren't already switched off for another reason.
-	var tiles := squad_tiles.filter(func(t): return t.player.is_player() \
-			and (not RunState.switched_off.has(t.player) or pitch.dropped.has(t.player)))
-	for loser in pitch.dropped:
-		var target := -1
-		for j in tiles.size():
-			if tiles[j].player == loser:
-				target = j
-		var n := tiles.size()
-		var steps := n * SPIN_LAPS + target
-		for i in steps + 1:
-			for t in tiles:
-				t.spotlight(false)
-			tiles[i % n].spotlight(true)
-			var gap := lerpf(0.06, 0.35, pow(float(i) / steps, 2))   ## fast, then slowing
-			await get_tree().create_timer(SettingsState.t(gap)).timeout
-		var hit = tiles[target]
-		hit.react("DROPPED!", 0.0, DROPPED_COLOUR)
-		await get_tree().create_timer(SettingsState.t(0.6)).timeout
-		hit.spotlight(false)
-		hit.modulate = Color(0.45, 0.45, 0.45)
-		_say("%s misses out." % loser.display_name)
-		tiles.remove_at(target)          ## (a second drop can't land on him again)
-	for t in tiles:
-		t.spotlight(false)
-		t.modulate = Color.WHITE         ## everyone still playing back to normal
-
 ## Redraw the screen, then wait for any new cards to finish flying in.
 func _refresh_and_wait() -> void:
 	var deal_time := refresh_all()
@@ -173,7 +130,7 @@ func play_card(card: ActionCard) -> void:
 	if busy: return
 	var gamble := Commentary.gamble_text(pitch, card)   ## worked out BEFORE the card changes the risk
 	var was_in_our_box := pitch.in_our_box()
-	var pops := _boost_pops(card)    ## also BEFORE: the card may move the ball out of a boost's zone
+	var pops := squad_view.boost_pops(pitch, card)    ## also BEFORE: the card may move the ball out of a boost's zone
 	var events := pitch.play(card)
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
@@ -208,39 +165,6 @@ func _on_shoot() -> void:
 	busy = true
 	await _box_moment(gamble, events)
 	_after_action(events)
-
-## The squad's pops for a card: everyone who boosts it, once for every time the card counts,
-## with an "Again!" from whoever repeats it between rounds. [[tile, text, pause], ...]
-func _boost_pops(card: ActionCard) -> Array:
-	var triggers := 1 + StackingRules.card_repeats(pitch, card)
-	var again_uis := []
-	for ui in squad_tiles:
-		for i in StackingRules.card_repeats_from(pitch, ui.player, card):
-			again_uis.append(ui)
-	var pops := []
-	for t in triggers:
-		for ui in squad_tiles:
-			var label := StackingRules.boost_label(pitch, ui.player, card)
-			if label != "":
-				pops.append([ui, label, 0.25])
-		if t < triggers - 1 and t < again_uis.size():   ## (a boss's repeat has no tile to shout)
-			pops.append([again_uis[t], "Again!", 0.35])
-	return pops
-
-## Your keeper saved their penalty: the staff who helped pop, like The Wall's "+10".
-## A keeper who sets the save % shouts "SAVED!"; a helper who adds to it shows his "+5%".
-func _react_penalty_helpers() -> void:
-	var helpers: Array = pitch.penalty_helpers()
-	var delay := 0.0
-	for ui in squad_tiles:
-		if ui.player in helpers:
-			var sets_it := false
-			var bonus := 0
-			for a in ui.player.active_abilities(pitch):
-				sets_it = sets_it or a.penalty_save_percent(pitch) > PenaltyRules.PEN_SAVE
-				bonus += a.penalty_save_bonus(pitch)
-			ui.react("SAVED!" if sets_it else "+%d%%" % bonus, delay)
-			delay += SettingsState.t(0.25)
 
 ## Your penalty: a longer moment of suspense, then the result on the box drawing.
 func _take_penalty() -> void:
@@ -302,11 +226,7 @@ func _after_action(events: Array) -> void:
 		_say(Commentary.describe(pitch, events.slice(tick)), true, events[tick]["minute"])
 	for e in events:
 		if e["type"] == "lucky":                   ## a rebound or penalty save only thanks to luck
-			var delay := 0.0
-			for ui in squad_tiles:
-				if ui.player in e["helpers"]:
-					ui.react("LUCKY!", delay)
-					delay += SettingsState.t(0.25)
+			squad_view.react_helpers(e["helpers"], "LUCKY!")
 	var deal_time := refresh_all()
 	hand.modulate = Color(1, 1, 1, 1)      ## back to normal once it's finished
 	if deal_time > 0.0:
@@ -414,7 +334,7 @@ func _show_full_time() -> void:
 
 	full_time_background.visible = true
 	hand.visible = false      
-	squad_bar.visible=false      
+	squad_view.visible = false      
 	full_time_background.color = Color(0.1, 0.1, 0.1, 0.9)   # normal: dark
 	var place: String = _ordinal(league_result["position"])
 	var points: int = league_result["final_points"]
@@ -531,7 +451,7 @@ func _build_layout() -> void:
 	_place(info_label, ROUND_RECT)
 
 	## Middle: squad | bar + pitch (or the box view) | commentary.
-	_place(squad_bar, SQUAD_RECT)
+	_place(squad_view, SQUAD_RECT)
 	_place(build_bar, BAR_RECT)
 	## Your ground round the pitch (it grows with the Ground upgrade); the pitch sits inside it.
 	ground_view = GroundView.new()
@@ -596,47 +516,6 @@ func _style_build_bar() -> void:
 func _set_bar_colour(colour: Color) -> void:
 	_bar_fill.bg_color = colour
 
-## The matchday squad down the left: players under ON THE PITCH, coaches under DUGOUT.
-func _build_squad() -> void:
-	squad_bar.add_theme_constant_override("separation", SQUAD_GAP)
-	var players := RunState.match_players()
-	squad_bar.add_child(_squad_heading("ON THE PITCH",
-			"%d / %d" % [players.size(), RunState.matchday_players()], PLAYERS_COLOUR))
-	var compact := players.size() > RunState.MATCHDAY_PLAYERS   ## 4 or 5 players: smaller tiles so all fit
-	for p in players:
-		_add_squad_tile(p, compact)
-	if not RunState.coaches().is_empty():
-		_dugout_heading = _squad_heading("DUGOUT", "coaches always play", COACHES_COLOUR)
-		squad_bar.add_child(_dugout_heading)
-		for c in RunState.coaches():
-			_add_squad_tile(c)
-
-func _add_squad_tile(staff: StaffCard, compact: bool = false) -> void:
-	var tile := SquadTileView.new()
-	tile.setup(staff, compact)
-	if RunState.switched_off.has(staff) and not pitch.dropped.has(staff):
-		tile.modulate = Color(0.45, 0.45, 0.45)   ## switched off by the boss this match
-	squad_bar.add_child(tile)
-	if staff.is_player() and _dugout_heading != null:
-		squad_bar.move_child(tile, _dugout_heading.get_index())   ## players stay above the dugout
-	squad_tiles.append(tile)
-
-## A heading row: title on the left, a small note on the right.
-func _squad_heading(title: String, note: String, colour: Color) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	var title_label := Label.new()
-	title_label.text = title
-	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_label.add_theme_font_size_override("font_size", 18)
-	title_label.add_theme_color_override("font_color", colour)
-	row.add_child(title_label)
-	var note_label := Label.new()
-	note_label.text = note
-	note_label.add_theme_font_size_override("font_size", 15)
-	note_label.add_theme_color_override("font_color", HEADING_NOTE)
-	row.add_child(note_label)
-	return row
-
 ## Put a piece on the stage at a fixed place and size.
 func _place(node: Control, rect: Rect2) -> void:
 	if node.get_parent() == null:
@@ -680,12 +559,8 @@ func _long_shot_moment(events: Array) -> void:
 	if scored:
 		_say("[color=gold][b]GOAL![/b][/color]", false)
 		var shot: Dictionary = events.filter(func(e): return e["type"] == "long_shot")[0]
-		var delay := 0.0
-		for ui in squad_tiles:
-			if ui.player in shot["helpers"]:
-				ui.react("LUCKY!", delay)          ## it only went in thanks to them
-				_say("%s's luck made the difference!" % ui.player.display_name, false)
-				delay += SettingsState.t(0.25)
+		for helper in squad_view.react_helpers(shot["helpers"], "LUCKY!"):   ## it only went in thanks to them
+			_say("%s's luck made the difference!" % helper.display_name, false)
 	await get_tree().create_timer(flight + SettingsState.t(BOX_RESULT_PAUSE)).timeout
 
 ## Your box: play out what just happened, one beat at a time, on the drawing.
@@ -703,13 +578,9 @@ func _our_box_moment(events: Array) -> void:
 			continue
 		our_box_view.flash(flash["text"], flash["colour"], flash["kind"], flash["tag"])
 		if e["type"] == "our_save":
-			var delay := 0.0
-			for ui in squad_tiles:
-				if ui.player in e["helpers"]:
-					ui.react("SAVED!", delay)          ## they made the difference
-					delay += SettingsState.t(0.25)
+			squad_view.react_helpers(e["helpers"], "SAVED!")   ## they made the difference
 		elif e["type"] == "penalty_kick" and e["result"] == "saved":
-			_react_penalty_helpers()
+			squad_view.react_penalty_helpers(pitch)
 		await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
 
 func refresh_all() -> float:
@@ -730,8 +601,7 @@ func refresh_all() -> float:
 	elif pitch.conceded > _conceded_cheered: ## they've scored: the away end goes up
 		_conceded_cheered = pitch.conceded
 		ground_view.celebrate(false)
-	for tile in squad_tiles:
-		tile.show_state(pitch)                   ## ability chips: ON / FROM 75' / WHEN LOSING
+	squad_view.show_state(pitch)             ## ability chips: ON / FROM 75' / WHEN LOSING
 	_show_info(pitch.minute)
 	_action_minute = pitch.minute           ## your next action happens at this minute
 	shoot_button.visible = pitch.in_their_box() and not pitch.match_over

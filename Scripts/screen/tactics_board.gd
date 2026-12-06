@@ -23,18 +23,21 @@ const PITCH_METRES := 105.0
 const MARGIN_GAP := 24           ## space between the pitch and the writing either side
 ## Where each line stands across the pitch (0 = your goal on the left, 1 = theirs). A player
 ## stands in his line (StaffCard.line(): his Position, or his badge); players in the same line
-## spread out top to bottom. Empty places wait in midfield. Picture only: the match doesn't use it.
-const LINE_X := {"goalkeeper": 0.07, "defence": 0.28, "midfield": 0.52, "attack": 0.78}
+## spread out top to bottom. While places are open, every empty line shows a "+".
+## Picture only: the match doesn't use it.
+const LINE_X := {"goalkeeper": 0.03, "defence": 0.28, "midfield": 0.54, "attack": 0.78}
 const MAGNET_RED := Color("d3302f")
 const MAGNET_SIZE := 46
 const MAGNET_WIDTH := 180
 const MAGNET_HEIGHT := 90
+const MAGNET_NAME_WIDTH := 150   ## a name wider than this goes onto two lines under the magnet
 const PIP_FULL := Color("2f7a3a")
 const PIP_EMPTY := Color("9aa59b")
 const SOFT_TEXT := Color("4a4f4b")
 const NOTE_COLOURS := {"blue": Color("2b5bc4"), "red": Color("c9302c"), "black": Color("1a1a1a")}
 const LIST_NAME_SIZE := 24
 const LIST_EFFECT_SIZE := 18
+const LIST_NAME_MIN_SIZE := 14   ## the smallest a long name in the list is written
 ## With 4 or 5 starters the list gets smaller writing and one line of description, so it fits.
 const COMPACT_NAME_SIZE := 20
 const COMPACT_EFFECT_SIZE := 15
@@ -105,10 +108,9 @@ func show_team(starters: Array, places: int) -> void:
 		if p != null:
 			_entry_of[p] = entry
 
-	## Sort the places into lines (empty places wait in midfield), then spread each line out.
+	## Sort the starters into lines, then spread each line out.
 	var lines := {}
-	for i in places:
-		var p: StaffCard = starters[i] if i < starters.size() else null
+	for p in starters:
 		var line := line_of(p)
 		if not lines.has(line):
 			lines[line] = []
@@ -119,12 +121,22 @@ func show_team(starters: Array, places: int) -> void:
 		for j in group.size():
 			var spot: Vector2 = pitch.position + pitch.size * Vector2(LINE_X[line], (j + 1.0) / (group.size() + 1))
 			var p: StaffCard = group[j]
-			var magnet := _magnet(p) if p != null else _empty_magnet()
+			var magnet := _magnet(p)
 			add_child(magnet)
-			magnet.position = spot - Vector2(MAGNET_WIDTH / 2.0, MAGNET_SIZE / 2.0)
+			## A long name makes the magnet wider than MAGNET_WIDTH: centre on its real width.
+			var width := maxf(MAGNET_WIDTH, magnet.get_child(0).get_combined_minimum_size().x)
+			magnet.position = spot - Vector2(width / 2.0, MAGNET_SIZE / 2.0)
 			_team_pieces.append(magnet)
-			if p != null:
-				_magnet_of[p] = magnet
+			_magnet_of[p] = magnet
+	## Places still open: a "+" in the middle of every line nobody is standing in yet.
+	if starters.size() < places:
+		for line in LINE_X:
+			if not lines.has(line):
+				var spot: Vector2 = pitch.position + pitch.size * Vector2(LINE_X[line], 0.5)
+				var magnet := _empty_magnet()
+				add_child(magnet)
+				magnet.position = spot - Vector2(MAGNET_WIDTH / 2.0, MAGNET_SIZE / 2.0)
+				_team_pieces.append(magnet)
 
 ## Which line a player stands in (an empty place waits in midfield).
 static func line_of(p: StaffCard) -> String:
@@ -250,7 +262,12 @@ func _list_entry(number: int, p: StaffCard, compact: bool = false) -> VBoxContai
 	if p == null:
 		entry.add_child(_text("%d. ________" % number, _marker, name_size, Color(LINE, 0.3)))
 		return entry
-	entry.add_child(_text("%d. %s" % [number, p.display_name], _marker, name_size, LINE))
+	## A long name is written smaller so it fits the margin on one line (instead of widening the list).
+	var name_text := "%d. %s" % [number, p.display_name]
+	while name_size > LIST_NAME_MIN_SIZE \
+			and _marker.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > _margin_width():
+		name_size -= 1
+	entry.add_child(_text(name_text, _marker, name_size, LINE))
 	var effect := _text(p.description, _hand, COMPACT_EFFECT_SIZE if compact else LIST_EFFECT_SIZE,
 			NOTE_COLOURS["blue"])
 	if compact:
@@ -297,7 +314,12 @@ func _magnet(p: StaffCard) -> Button:
 	var button := _magnet_button()
 	var box: VBoxContainer = button.get_child(0)
 	box.add_child(_dot(false))
-	box.add_child(_patch(_text(p.display_name, _marker, 22, LINE)))
+	var name_label := _text(p.display_name, _marker, 22, LINE)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _marker.get_string_size(p.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > MAGNET_NAME_WIDTH:
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   ## "Midfield / Enforcer"
+		name_label.custom_minimum_size.x = MAGNET_NAME_WIDTH
+	box.add_child(_patch(name_label))
 	_ignore_mouse(box)
 	button.pressed.connect(func(): magnet_clicked.emit(p))
 	return button
