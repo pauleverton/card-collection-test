@@ -13,6 +13,7 @@ multiplier = 2.0
 script = ExtResource("3_20dju")
 display_name = "Stopper"
 description = "x2 to all defensive cards"
+rarity = "uncommon"
 badge_type = "defending"
 position = "defence"
 abilities = Array[ExtResource("1_u060p")]([SubResource("Resource_dcgph")])
