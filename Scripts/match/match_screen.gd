@@ -33,6 +33,8 @@ var lunge_button := Button.new()       ## your box: throw a random card in (a de
 const LUNGE_RECT := Rect2(1588, 796, 170, 110)   ## above the action button
 var scoreboard := ScoreboardView.new()
 var squad_view := SquadView.new()       ## the matchday squad, down the left
+var sub_panel := SubPanelView.new()     ## the bench, over the pitch, while making a sub
+var _sub_off: StaffCard = null          ## who's coming off (while the panel is open)
 var energy_label := Label.new()
 var stage := Control.new()               ## holds the whole match screen, see _build_layout()
 var _action_minute := 0                  ## the minute on the clock when you last acted (for the commentary log)
@@ -88,6 +90,10 @@ func _ready() -> void:
 	lunge_button.pressed.connect(_on_lunge)
 	shoot_button.pressed.connect(_on_shoot)
 	continue_button.pressed.connect(_on_continue)	
+	squad_view.sub_pressed.connect(_open_subs)
+	squad_view.off_picked.connect(_pick_off)
+	sub_panel.cancelled.connect(_close_subs)
+	sub_panel.confirmed.connect(_make_sub)
 	UiStyle.primary(continue_button)       ## full-time: the one main action
 	full_time_panel.visible = false
 	_say("Kick-off against %s. Beat the Press to move up the pitch." % LeagueState.next_opponent_label())	
@@ -204,6 +210,45 @@ func _on_let_through() -> void:
 		await _our_box_moment(events)
 	_after_action(events)
 	
+# ---------- Substitutes ----------
+
+## The SUB button: pick who comes off in the squad column, who comes on in the panel.
+func _open_subs() -> void:
+	if busy or pitch.sub_blocker() != "":
+		return
+	busy = true                              ## no cards while the panel is open
+	_sub_off = null
+	hand.modulate = Color(1, 1, 1, 0.4)
+	squad_view.start_picking(pitch)
+	sub_panel.open(pitch)
+
+func _pick_off(p: StaffCard) -> void:
+	_sub_off = p
+	squad_view.mark_off(p)
+	sub_panel.set_off(p)
+
+## Cancel: nothing happened, carry on.
+func _close_subs() -> void:
+	squad_view.stop_picking()
+	sub_panel.visible = false
+	hand.modulate = Color(1, 1, 1, 1)
+	busy = false
+
+## Make the sub: the board goes up, his tile takes the other's place, then play on.
+func _make_sub() -> void:
+	var off := _sub_off
+	var on: StaffCard = sub_panel.picked_on
+	if off == null or on == null:
+		return
+	var events := pitch.make_sub(off, on)
+	if events[0]["type"] == "not_now":
+		return
+	squad_view.stop_picking()
+	await sub_panel.board_moment(off.display_name, on.display_name)
+	squad_view.replace_tile(off, on)
+	_after_action(events)	
+
+
 ## The other team in the match just played, from this round's results.
 func _opponent_name() -> String:
 	for r in league_result.get("results", []):
@@ -462,9 +507,11 @@ func _build_layout() -> void:
 	pitch_strip.worn = RunState.ground_level() == 0          ## a park pitch
 	_place(box_view, BOX_RECT)
 	_place(our_box_view, BOX_RECT)
+	_place(sub_panel, BOX_RECT)
 	_style_build_bar()
 	box_view.visible = false
 	our_box_view.visible = false
+	sub_panel.visible = false
 	commentary_headline.add_theme_font_size_override("normal_font_size", 22)
 	commentary_headline.fit_content = false          ## fixed height: a narrow column made it huge
 	commentary_headline.custom_minimum_size.y = 110
@@ -591,7 +638,8 @@ func refresh_all() -> float:
 	box_view.show_state(pitch)
 	our_box_view.show_state(pitch)
 	pitch_strip.visible = not box_view.visible and not our_box_view.visible   ## a box view takes the strip's place
-	ground_view.visible = pitch_strip.visible
+	## Faded out, not hidden: showing a hidden ground again redraws every fan (a hitch at Four stands).
+	ground_view.modulate.a = 1.0 if pitch_strip.visible else 0.0
 	if _goals_cheered < 0:                   ## first look: count what's there already (a boss can start a goal up)
 		_goals_cheered = pitch.goals
 		_conceded_cheered = pitch.conceded
@@ -681,7 +729,7 @@ func _say(text: String, log_it: bool = true, minute: int = -1) -> void:
 ## G = you score, C = they score, F = skip to full time,
 ## T = skip to the last round of this season, L = jump to 57'.
 func _unhandled_input(event: InputEvent) -> void:
-	if not OS.is_debug_build() or pitch.match_over:
+	if not OS.is_debug_build() or pitch.match_over or sub_panel.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:

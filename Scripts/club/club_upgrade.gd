@@ -30,3 +30,5 @@ extends Resource
 @export var no_upgrade_limit: bool = false
 ## Percent off club upgrades and transfer fees (selling prices don't change).
 @export var discount_percent: int = 0
+## Substitutions you can make in every match (the Subs track).
+@export var extra_subs: int = 0

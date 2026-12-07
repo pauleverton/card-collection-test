@@ -64,6 +64,8 @@ var _was_active: Array = []   ## staff whose ability was on after the last actio
 var _extra_minutes := 0   ## time used up during an action (e.g. Kitchen Sink run-through)
 var match_over := false
 var stoppage := false       ## true = stoppage time: shots only (see ClockRules.STOPPAGE_MAX)
+var subs_made := 0          ## substitutions made this match
+var added_time := 0         ## minutes added for subs (ClockRules.SUB_ADDED_TIME each)
 ## Staff whose luck made the last successful roll happen (empty if it would have worked anyway).
 var lucky_helpers: Array = []
 ## EDITOR ONLY: try a boss effect in every match without hunting for the boss team.
@@ -117,6 +119,8 @@ func start() -> void:
 	_extra_minutes = 0
 	match_over = false
 	stoppage = false
+	subs_made = 0
+	added_time = 0
 	box_cards_played = 0
 	rebound = false
 	penalty = false
@@ -290,6 +294,61 @@ func play(card: ActionCard) -> Array:
 	else:
 		_defend_build_up(card, events)
 	_check_out_of_energy(events)
+	ClockRules.tick_clock(self, events)
+	return events
+
+# ---------- Substitutes ----------
+## Normal time plus added time for subs. The whistle goes here (or after one last shot).
+func full_time() -> int:
+	return MATCH_LENGTH + added_time
+
+func subs_left() -> int:
+	return maxi(RunState.subs_allowed() - subs_made, 0)
+
+## Why no sub can be made right now ("" = you can). Not in the big moments (a penalty, a
+## rebound, the last shot) and not once the match is over.
+func sub_blocker() -> String:
+	if RunState.subs_allowed() == 0:
+		return "No subs"
+	if subs_left() == 0:
+		return "No subs left"
+	if match_over or stoppage:
+		return "Too late"
+	if penalty or rebound:
+		return "Not now"
+	if not RunState.match_players().any(func(p): return come_off_blocker(p) == ""):
+		return "Nobody can come off"
+	if not RunState.bench().any(func(p): return come_on_blocker(p) == ""):
+		return "Nobody on the bench"
+	return ""
+
+## Why this player can't come off ("" = he can). A boss's victim stays on (Paul: bosses
+## should kill some runs; they only narrow who you can take off).
+func come_off_blocker(p: StaffCard) -> String:
+	if RunState.switched_off.has(p):
+		return "Switched off"
+	return ""
+
+## Why this player can't come on ("" = he can).
+func come_on_blocker(p: StaffCard) -> String:
+	if LeagueState.appearances_left(p) <= 0:
+		return "No games left"
+	if boss != null and not boss.staff_counts(self, p):
+		return "Switched off"          ## the boss would switch him off too
+	return ""
+
+## Make a substitution: off goes off, on comes on (and uses up one of his games). Takes an
+## action's worth of time and adds SUB_ADDED_TIME at the end. His abilities count from now.
+func make_sub(off: StaffCard, on: StaffCard) -> Array:
+	var events := []
+	if sub_blocker() != "" or not RunState.match_players().has(off) or not RunState.bench().has(on) \
+			or come_off_blocker(off) != "" or come_on_blocker(on) != "":
+		events.append({"type": "not_now"})
+		return events
+	RunState.make_sub(off, on)
+	subs_made += 1
+	added_time += ClockRules.SUB_ADDED_TIME
+	events.append({"type": "sub", "off": off.display_name, "on": on.display_name})
 	ClockRules.tick_clock(self, events)
 	return events
 
@@ -560,11 +619,11 @@ func _start_their_possession(events: Array = []) -> void:
 		events.append({"type": "ran_through", "index": zone})
 		## Nobody back: they break through zone by zone. Each zone still takes an action's
 		## worth of time, and stops if the clock runs out before they get there.
-		while zone > 0 and minute + ClockRules.minutes_per_action(self) + _extra_minutes < MATCH_LENGTH:
+		while zone > 0 and minute + ClockRules.minutes_per_action(self) + _extra_minutes < full_time():
 			zone -= 1
 			_extra_minutes += ClockRules.minutes_per_action(self)
 			events.append({"type": "they_break", "zone": ZONE_NAMES[zone], "index": zone,
-					"minute": min(minute + ClockRules.minutes_per_action(self) + _extra_minutes, MATCH_LENGTH)})
+										"minute": min(minute + ClockRules.minutes_per_action(self) + _extra_minutes, full_time())})
 		broke_through = zone == 0
 	if zone == 0:
 		YourBoxRules.set_their_chance(self)
@@ -656,7 +715,7 @@ func debug_concede() -> Array:
 
 func debug_full_time() -> Array:
 	var events := []
-	minute = MATCH_LENGTH - ClockRules.MINUTES_PER_ACTION
+	minute = full_time() - ClockRules.MINUTES_PER_ACTION
 	stoppage = true        ## debug F always ends the match (no stoppage time)
 	ClockRules.tick_clock(self, events)
 	return events

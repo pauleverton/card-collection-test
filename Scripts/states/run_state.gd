@@ -63,6 +63,7 @@ func new_run() -> void:
 			deck.append(card)
 	squad.clear()
 	picked.clear()
+	clear_subs()
 	upgrades.clear()
 	board_favour = false
 	team_name = ""
@@ -157,8 +158,13 @@ func keeper_picked() -> bool:
 	return match_players().any(func(p): return p.is_keeper())
 
 ## The players actually playing the next match (picked AND still owned).
+## During a match, anyone subbed off is replaced by whoever came on for him (in his place).
 func match_players() -> Array:
-	return picked.filter(func(p): return squad.has(p))
+	var on_pitch := []
+	for p in picked:
+		if squad.has(p):
+			on_pitch.append(_after_subs(p))
+	return on_pitch
 
 ## Everyone taking part in a match: the picked players plus every coach.
 func match_squad() -> Array:
@@ -170,6 +176,7 @@ func tidy_picked() -> void:
 
 ## Kick-off: tidy the team, then everyone still picked uses up one appearance.
 func start_match_day() -> void:
+	clear_subs()	
 	tidy_picked()
 	for p in picked:
 		LeagueState.use_appearance(p)
@@ -188,6 +195,37 @@ func active_coaches() -> Array:
 ## included, is in Scripts/match/rules/stacking_rules.gd.)
 func active_squad() -> Array:
 	return active_players() + active_coaches()
+	
+
+# ---------- Substitutes (during a match) ----------
+## Who has come off, and who came on for him, in THIS match (same order: subbed_on[i] replaced
+## subbed_off[i]). Never saved: quitting mid-match replays it from kick-off. `picked` doesn't
+## change, so the next team sheet starts from your own pick. The match rules decide when a sub is
+## allowed (MatchRules.make_sub()).
+var subbed_off: Array = []
+var subbed_on: Array = []
+
+func clear_subs() -> void:
+	subbed_off.clear()
+	subbed_on.clear()
+
+## Players who could come on: in the squad, not on the pitch, not already subbed off.
+## (Games left and boss effects are checked by MatchRules.come_on_blocker().)
+func bench() -> Array:
+	var on_pitch := match_players()
+	return players().filter(func(p): return not on_pitch.has(p) and not subbed_off.has(p))
+
+## The sub itself: off goes off, on comes on in his place and uses up one of his games.
+func make_sub(off: StaffCard, on: StaffCard) -> void:
+	subbed_off.append(off)
+	subbed_on.append(on)
+	LeagueState.use_appearance(on)
+
+## Whoever is in this player's place now (himself, or the sub who replaced him, and so on).
+func _after_subs(p: StaffCard) -> StaffCard:
+	while subbed_off.has(p):
+		p = subbed_on[subbed_off.find(p)]
+	return p
 
 ## Swap ONE deck slot for its hand-made upgraded version.
 func upgrade_card(index: int) -> void:
@@ -277,6 +315,13 @@ func transfer_list_size() -> int:
 func ground_level() -> int:
 	return upgrades.filter(func(u): return u.track == "Ground").size()
 
+## Substitutions allowed in every match, from the Subs upgrades you own (0 = no subs).
+func subs_allowed() -> int:
+	var total := 0
+	for u in upgrades:
+		total += u.extra_subs
+	return total
+	
 ## Gate money after every match, from the Ground upgrades you own.
 func gate_money() -> int:
 	var total := 0
@@ -374,6 +419,7 @@ func duplicate_card(index: int) -> void:
 ## to go to next. Don't call it when the run is over (the saved run has already been deleted).
 func after_match(outcome: Dictionary, won: bool, scored: int, conceded: int, opponent: String) -> String:
 	last_result = {"scored": scored, "conceded": conceded, "opponent": opponent}
+	clear_subs()                             ## the next team sheet starts from your own pick again
 	roll_training()                          ## a new week: this week's training activity
 	if outcome["season_ended"]:
 		start_preseason()                    ## promoted: the transfer window opens before the new season

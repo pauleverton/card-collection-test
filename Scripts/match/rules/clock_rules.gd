@@ -5,9 +5,12 @@ extends RefCounted
 ## (MATCH_LENGTH stays in MatchRules: the scoreboard and the commentary use it too.)
 
 const MINUTES_PER_ACTION := 3
+## Each substitution adds this much added time at the end of the match (normal play, for both teams).
+const SUB_ADDED_TIME := 3
 ## STOPPAGE TIME: if you have the ball at full time and can shoot (in their box, or a Long Shot in
 ## their half), you get one last shot. A rebound from it, or a penalty you'd just won, is still
-## played, but the whistle always goes by MATCH_LENGTH + STOPPAGE_MAX (96').
+## played, but the whistle always goes by full time + STOPPAGE_MAX (96' with no subs).
+## Full time = MATCH_LENGTH + added time for subs (m.full_time()).
 ## The same for them: if they're in your box at full time, their attack is cut to just the shot,
 ## you get ONE action to stop it, then they shoot.
 const STOPPAGE_MAX := 6
@@ -28,9 +31,9 @@ static func tick_clock(m: MatchRules, events: Array) -> void:
 	m._extra_minutes = 0
 	events.append({"type": "clock", "minute": m.minute})   ## the clock moves on: what follows happens at the new minute
 	StackingRules.announce_abilities(m, events)
-	if m.minute >= MatchRules.MATCH_LENGTH and m.stoppage and m.in_our_box():
+	if m.minute >= m.full_time() and m.stoppage and m.in_our_box():
 		YourBoxRules.their_move(m, events)    ## their last shot: you've had your one action to stop it
-	if m.minute >= MatchRules.MATCH_LENGTH:
+	if m.minute >= m.full_time():
 		if _play_on(m):
 			if not m.stoppage:
 				m.stoppage = true
@@ -38,7 +41,7 @@ static func tick_clock(m: MatchRules, events: Array) -> void:
 				if not m.has_ball:
 					m.their_moves = [{"kind": "shot", "gain": 0}]   ## no time to build: straight to the shot
 			return             ## play on: the last shot (or its rebound, or a penalty)
-		m.minute = mini(m.minute, MatchRules.MATCH_LENGTH + STOPPAGE_MAX) if m.stoppage else MatchRules.MATCH_LENGTH
+		m.minute = mini(m.minute, m.full_time() + STOPPAGE_MAX) if m.stoppage else m.full_time()
 		m.match_over = true
 		events.append({"type": "full_time"})
 		return
@@ -47,7 +50,7 @@ static func tick_clock(m: MatchRules, events: Array) -> void:
 
 ## Full time has come: does play go on? Only for one last shot (see STOPPAGE_MAX).
 static func _play_on(m: MatchRules) -> bool:
-	if m.minute >= MatchRules.MATCH_LENGTH + STOPPAGE_MAX:
+	if m.minute >= m.full_time() + STOPPAGE_MAX:
 		return false
 	if not m.has_ball:
 		return m.in_our_box() and not m.stoppage   ## their last shot, if they're in your box

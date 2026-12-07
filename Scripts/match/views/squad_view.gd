@@ -2,8 +2,12 @@ class_name SquadView
 extends VBoxContainer
 ## THE SQUAD COLUMN down the left of the match screen: players under ON THE PITCH, management
 ## under DUGOUT. Builds the tiles, keeps their chips up to date, and makes them react
-## (card boosts, "SAVED!", "LUCKY!", Stoke's spin). Part of the match screen, in its own file
-## to keep match_screen.gd short. The match is passed in as m.
+## (card boosts, "SAVED!", "LUCKY!", Stoke's spin). With the Subs upgrade: the SUB button, and
+## picking who comes off. Part of the match screen, in its own file to keep match_screen.gd
+## short. The match is passed in as m.
+
+signal sub_pressed                       ## the SUB button
+signal off_picked(staff: StaffCard)      ## a player tile clicked while picking who comes off
 
 const SQUAD_GAP := 8                                 ## space between the tiles and headings
 const PLAYERS_COLOUR := Color("f2b233")              ## "ON THE PITCH" heading
@@ -12,19 +16,33 @@ const HEADING_NOTE := Color("8fa190")
 const DROPPED_COLOUR := Color("ff5a4a")
 const SPIN_LAPS := 2                ## times the spotlight goes all the way round before slowing
 const SWITCHED_OFF_TINT := Color(0.45, 0.45, 0.45)
+const OFF_COLOUR := Color("e0574a")                  ## coming off: red outline
 
 var tiles: Array = []                    ## the SquadTileViews (not the headings)
 var _dugout_heading: Control = null      ## players always go above this
+var _compact := false                    ## 4 or 5 players: smaller tiles (a sub keeps the size)
+var _sub_button: Button = null           ## only with the Subs upgrade
+var _pick_buttons: Array = []            ## while picking who comes off: one over each player who can
+var _off_outline: Control = null         ## the red outline on whoever's coming off
 
 ## The matchday squad: players under ON THE PITCH, management under DUGOUT.
 func build(m: MatchRules) -> void:
 	add_theme_constant_override("separation", SQUAD_GAP)
 	var players := RunState.match_players()
-	add_child(_heading("ON THE PITCH",
-			"%d / %d" % [players.size(), RunState.matchday_players()], PLAYERS_COLOUR))
-	var compact := players.size() > RunState.MATCHDAY_PLAYERS   ## 4 or 5 players: smaller tiles so all fit
+	var heading := _heading("ON THE PITCH",
+			"%d / %d" % [players.size(), RunState.matchday_players()], PLAYERS_COLOUR)
+	add_child(heading)
+	if RunState.subs_allowed() > 0:             ## the SUB button takes the place of "3 / 3"
+		heading.get_child(1).visible = false
+		_sub_button = Button.new()
+		UiStyle.secondary(_sub_button)
+		_sub_button.add_theme_font_size_override("font_size", 15)
+		_sub_button.focus_mode = Control.FOCUS_NONE
+		_sub_button.pressed.connect(func(): sub_pressed.emit())
+		heading.add_child(_sub_button)
+	_compact = players.size() > RunState.MATCHDAY_PLAYERS   ## 4 or 5 players: smaller tiles so all fit
 	for p in players:
-		_add_tile(m, p, compact)
+		_add_tile(m, p, _compact)
 	if not RunState.coaches().is_empty():
 		_dugout_heading = _heading("DUGOUT", "coaches always play", COACHES_COLOUR)
 		add_child(_dugout_heading)
@@ -35,6 +53,77 @@ func build(m: MatchRules) -> void:
 func show_state(m: MatchRules) -> void:
 	for tile in tiles:
 		tile.show_state(m)
+	if _sub_button != null:
+		_sub_button.text = "SUB  (%d left)" % m.subs_left()
+		_sub_button.disabled = m.sub_blocker() != ""     ## greyed: none left, a penalty, too late...
+
+## Picking who comes off: every player tile that can come off becomes clickable.
+func start_picking(m: MatchRules) -> void:
+	stop_picking()
+	for tile in tiles:
+		if tile.player.is_player() and m.come_off_blocker(tile.player) == "":
+			var button := Button.new()
+			button.flat = true
+			button.focus_mode = Control.FOCUS_NONE
+			button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			button.pressed.connect(func(): off_picked.emit(tile.player))
+			tile.add_child(button)
+			_pick_buttons.append(button)
+
+## Red outline and a "COMING OFF" tag on his tile (only one at a time).
+func mark_off(p: StaffCard) -> void:
+	if _off_outline != null:
+		_off_outline.queue_free()
+	for tile in tiles:
+		if tile.player == p:
+			_off_outline = Panel.new()
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color.TRANSPARENT
+			style.border_color = OFF_COLOUR
+			style.set_border_width_all(5)
+			style.set_corner_radius_all(13)
+			_off_outline.add_theme_stylebox_override("panel", style)
+			_off_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_off_outline.position = Vector2(-5, -5)
+			_off_outline.size = tile.size + Vector2(10, 10)
+			var tag := PanelContainer.new()
+			var tag_style := StyleBoxFlat.new()
+			tag_style.bg_color = OFF_COLOUR
+			tag_style.set_corner_radius_all(4)
+			tag_style.content_margin_left = 8
+			tag_style.content_margin_right = 8
+			tag.add_theme_stylebox_override("panel", tag_style)
+			var label := Label.new()
+			label.text = "COMING OFF"
+			label.add_theme_font_size_override("font_size", 14)
+			tag.add_child(label)
+			tag.position = Vector2(tile.size.x - 112, -12)
+			_off_outline.add_child(tag)
+			tile.add_child(_off_outline)
+
+## Done picking (sub made or cancelled): the tiles go back to normal.
+func stop_picking() -> void:
+	for button in _pick_buttons:
+		button.queue_free()
+	_pick_buttons.clear()
+	if _off_outline != null:
+		_off_outline.queue_free()
+		_off_outline = null
+
+## The sub on the pitch: his tile takes the place of the player who came off.
+func replace_tile(off: StaffCard, on: StaffCard) -> void:
+	for i in tiles.size():
+		var old: SquadTileView = tiles[i]
+		if old.player == off:
+			var tile := SquadTileView.new()
+			tile.setup(on, _compact)
+			add_child(tile)
+			move_child(tile, old.get_index())
+			remove_child(old)
+			old.queue_free()
+			tiles[i] = tile
+			return
 
 ## The squad's pops for a card: everyone who boosts it, once for every time the card counts,
 ## with an "Again!" from whoever repeats it between rounds. [[tile, text, pause], ...]

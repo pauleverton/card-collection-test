@@ -33,6 +33,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 				lines.append("Their attack needs holding to %d now (you've held %d)." % [e["target"], e["build"]])
 			"advance":
 				lines.append("Ball moves into %s." % e["zone"])
+			"sub":
+				lines.append("SUBSTITUTION: %s comes on for %s." % [e["on"], e["off"]])
 			"in_the_box":
 				lines.append("Into the box with a chance of %d." % e["quality"])
 			"quality":
