@@ -6,10 +6,12 @@
 [resource]
 script = ExtResource("1_ma7df")
 display_name = "Nutmeg"
+description = "Adds 4 cards to the deck when obtained"
 card_type = "skills"
 tag = "nutmeg"
 energy_cost = 0
 upgrades_to = ExtResource("2_oq5jr")
 usable_when = "attacking"
 play_zones = 28
+copies_when_added = 4
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

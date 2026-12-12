@@ -136,9 +136,11 @@ func roll_rarity(available: Array, weights: Dictionary = RARITY_WEIGHTS) -> Stri
 			return r
 	return available.back()
 
+## A card joins your deck (reward, training). Some come as a set (eg Nutmeg: 4 copies).
 func add_card(card: ActionCard) -> void:
-	deck.append(card)
-
+	for i in card.copies_when_added:
+		deck.append(card)
+		
 func remove_card(card: ActionCard) -> void:
 	deck.erase(card)
 

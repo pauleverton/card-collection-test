@@ -157,7 +157,7 @@ func show_state(m: MatchRules) -> void:
 	_build_title.text = "OR KEEP BUILDING (risky)"
 	var seen := []
 	for card in DeckState.hand:
-		if card.tag not in BUILD_TAGS or card.display_name in seen:
+		if TheirBoxRules.box_tag(card.tag) not in BUILD_TAGS or card.display_name in seen:
 			continue
 		if not m.can_play_here(card) or card.energy_cost > m.energy:
 			continue

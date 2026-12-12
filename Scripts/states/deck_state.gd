@@ -41,11 +41,12 @@ func play(card: ActionCard) -> void:
 	hand.erase(card)
 	discard_pile.append(card)
 
-## Next two are not used yet: kept for a planned "recall" card or player (last discarded card back to hand).
+## The whole hand to the discard pile (Switch it up).
 func discard_hand() -> void:
 	discard_pile.append_array(hand)
 	hand.clear()
 
+## Not used yet: kept for a planned "recall" card or player (last discarded card back to hand).
 func recall_last_discarded() -> ActionCard:
 	if discard_pile.is_empty():
 		push_warning("recall: discard pile is empty")

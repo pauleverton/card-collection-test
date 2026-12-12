@@ -152,6 +152,10 @@ func play_card(card: ActionCard) -> void:
 		delay += SettingsState.t(pop[2])
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout   ## let the squad reactions finish first
+	if events.any(func(e): return e["type"] == "switch"):
+		## Switch it up: the old hand flies to the discard pile before the new one is dealt.
+		await get_tree().create_timer(hand.return_all_to(discard_view.centre())).timeout
+		_update_piles()
 	await _box_moment(gamble, events, card.tag)
 	await _long_shot_moment(events)
 	if was_in_our_box:

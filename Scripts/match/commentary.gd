@@ -115,6 +115,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 			# --- General ---
 			"retain":
 				lines.append("Kept the ball: +%d energy, drew %d." % [e["energy"], e["drew"]])
+			"switch":
+				lines.append("Switch it up: a fresh hand of %d." % e["drew"])
 			"ability":
 				lines.append("[color=gold]%s[/color]" % e["text"])
 			"sure_goal":

@@ -215,7 +215,9 @@ func can_play_here(card: ActionCard) -> bool:
 		return false     ## safety net: a zone ticked by mistake greys the card out, never wastes it
 	if card.tag == "overlap":
 		return _has_card_to_boost(card)   ## no point (and you'd lose the ball) with nothing to boost
-	if in_their_box() and card.tag in ["pass", "dribble", "cross"]:
+	if card.tag == "switch":
+		return DeckState.hand.size() > 1  ## no point with nothing else in your hand to swap
+	if in_their_box() and TheirBoxRules.box_tag(card.tag) in ["pass", "dribble", "cross"]:
 		return energy - card.energy_cost >= TheirBoxRules.SHOT_COST   ## always keep enough to shoot
 	return true
 
@@ -223,12 +225,12 @@ func can_play_here(card: ActionCard) -> bool:
 ## situation only knows certain tags. A card ticked for a zone where its tag does nothing would
 ## otherwise cost energy and say "does nothing here" (or count as a lunge in your box).
 func _does_something_here(card: ActionCard) -> bool:
-	if card.tag in ["overlap", "retain", "lump_clear"]:
+	if card.tag in ["overlap", "retain", "lump_clear", "switch"]:
 		return true
 	if in_their_box():
-		return card.tag in ["pass", "dribble", "cross", "shot"]
+		return TheirBoxRules.box_tag(card.tag) in ["pass", "dribble", "cross", "shot"]
 	if has_ball:
-		return card.tag in ["pass", "dribble", "long_ball", "long_shot"]
+		return card.tag in ["pass", "dribble", "long_ball", "long_shot", "nutmeg", "cruyff_turn"]
 	if in_our_box():
 		return card.tag in ["block", "tackle", "track_back"]
 	return card.tag in ["tackle", "track_back"]
@@ -237,7 +239,7 @@ func _does_something_here(card: ActionCard) -> bool:
 func would_succeed(card: ActionCard) -> bool:
 	if not can_play_here(card):
 		return false
-	if card.tag in ["retain", "overlap", "lump_clear"]:
+	if card.tag in ["retain", "overlap", "lump_clear", "switch", "cruyff_turn"]:
 		return true
 	if has_ball and zone == 4:
 		return card.tag == "shot"   ## nothing else is ever safe in the box
@@ -248,8 +250,8 @@ func would_succeed(card: ActionCard) -> bool:
 func _has_card_to_boost(overlap: ActionCard) -> bool:
 	var left := energy - overlap.energy_cost
 	for c in DeckState.hand:
-		if c.tag in ["overlap", "retain"]:
-			continue          ## these don't use the bonus (and checking them could loop forever)
+		if c.tag in ["overlap", "retain", "switch", "cruyff_turn"]:
+			continue          ## these don't use the bonus (and checking overlap/retain could loop forever)
 		if c.energy_cost <= left and can_play_here(c):
 			return true
 	return false
@@ -283,6 +285,12 @@ func play(card: ActionCard) -> Array:
 		energy = mini(energy + card.energy_boost, StackingRules.max_energy(self))   ## a boss can cap it
 		DeckState.draw(card.draw_count)
 		events.append({"type": "retain", "energy": energy - before, "drew": card.draw_count})
+	elif card.tag == "switch":
+		## Switch it up: the rest of your hand goes to the discard pile; draw as many new ones.
+		var count := DeckState.hand.size()
+		DeckState.discard_hand()
+		DeckState.draw(count)
+		events.append({"type": "switch", "card": card.display_name, "drew": count})
 	elif card.tag == "lump_clear":
 		_lump_clear(card, events)
 	elif in_their_box():
@@ -427,13 +435,15 @@ func let_them_through() -> Array:
 
 func _play_in_build_up(card: ActionCard, events: Array) -> void:
 	match card.tag:
-		"pass", "dribble", "long_ball":
+		"pass", "dribble", "long_ball", "nutmeg":
 			_attempt_move(card, events)
 			if card.tag == "dribble":
 				DeckState.draw(1)
 				events.append({"type": "drew"})
 		"long_shot":
 			_long_shot(card, events)
+		"cruyff_turn":
+			_cruyff_turn(card, events)
 		_:
 			events.append({"type": "wrong_phase", "card": card.display_name})
 
@@ -443,6 +453,16 @@ func _attempt_move(card: ActionCard, events: Array) -> void:
 	build += power
 	events.append({"type": "build", "card": card.display_name, "power": power,
 			"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
+	_break_through(events)
+
+## Cruyff Turn: straight into the next zone, whatever the bar says. Nothing carries over:
+## the next zone's bar starts empty (into their box: a chance of 0). An Overlap bonus is used up.
+func _cruyff_turn(card: ActionCard, events: Array) -> void:
+	next_bonus = 0
+	var missing := maxi(target - build, 0)
+	build = target                ## exactly full, so there's no overflow to carry
+	events.append({"type": "build", "card": card.display_name, "power": missing,
+			"build": build, "target": target, "helpers": []})
 	_break_through(events)
 
 ## Break through as many zones as the build-up allows; any overflow carries on.

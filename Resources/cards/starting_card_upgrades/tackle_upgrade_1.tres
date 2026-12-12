@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://b47odur6l6dd5"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_fn2qj"]
+[ext_resource type="Resource" uid="uid://dpunw13gju34m" path="res://Resources/cards/2nd upgrades/tackle_upgrade_2.tres" id="2_kool4"]
+
+[resource]
+script = ExtResource("1_fn2qj")
+display_name = "Tackle"
+card_type = "defending"
+tag = "tackle"
+base_value = 60
+upgrades_to = ExtResource("2_kool4")
+usable_when = "defending"
+play_zones = 31
+starting_copies = 2
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

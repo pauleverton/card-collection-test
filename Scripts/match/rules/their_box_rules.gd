@@ -33,11 +33,20 @@ const REBOUND_QUALITY := 30
 ## 1.5 → Very Low ×0.7, Medium ×1.0, Very High ×1.3. 0 = keeper rating ignored.
 const KEEPER_STRETCH := 1.5
 
+## Cards that play like another kind of card in the box (same gain, risk and foul chance).
+## Nutmeg is a free Dribble.
+const PLAYS_AS := {"nutmeg": "dribble"}
+
 # ---------- Questions ----------
+
+## The kind of card this tag counts as in the box (its own tag unless it's in PLAYS_AS).
+static func box_tag(tag: String) -> String:
+	return PLAYS_AS.get(tag, tag)
 
 ## Risk (%) of losing the ball if you play a card with this tag in their box now,
 ## scaled by their defence rating (see BOX_RISK_STRETCH).
 static func box_risk(m: MatchRules, tag: String) -> int:
+	tag = box_tag(tag)
 	if not BOX_RISK.has(tag):
 		return 0
 	var factor := 1.0 + (m.their_defence - 1.0) * BOX_RISK_STRETCH
@@ -45,7 +54,7 @@ static func box_risk(m: MatchRules, tag: String) -> int:
 
 ## Of box_risk(tag): the % chance it ends in a penalty for you (a foul) rather than losing it.
 static func box_penalty_chance(m: MatchRules, tag: String) -> int:
-	return roundi(box_risk(m, tag) * BOX_FOUL_SHARE.get(tag, 0) / 100.0)
+	return roundi(box_risk(m, tag) * BOX_FOUL_SHARE.get(box_tag(tag), 0) / 100.0)
 
 ## Percentage chance YOUR shot of this quality beats their keeper.
 static func goal_odds(m: MatchRules, shot_quality: int) -> int:
@@ -95,14 +104,14 @@ static func enter_box(m: MatchRules, start_quality: int, events: Array) -> void:
 	events.append({"type": "in_the_box", "quality": m.quality})
 
 static func play_in_box(m: MatchRules, card: ActionCard, events: Array) -> void:
-	match card.tag:
+	match box_tag(card.tag):
 		"pass", "dribble", "cross":
 			var risk := box_risk(m, card.tag)
 			var gain := box_gain(m, card)    ## worked out before next_bonus is used up
 			m.next_bonus = 0
 			m.box_cards_played += 1
 			if randi_range(1, 100) <= risk:
-				if randi_range(1, 100) <= BOX_FOUL_SHARE.get(card.tag, 0):
+				if randi_range(1, 100) <= BOX_FOUL_SHARE.get(box_tag(card.tag), 0):
 					## Brought down: a penalty, taken with the penalty button (take_penalty).
 					m.penalty = true
 					events.append({"type": "box_fouled", "card": card.display_name})
