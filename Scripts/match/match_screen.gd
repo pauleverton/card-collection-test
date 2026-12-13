@@ -153,7 +153,9 @@ func play_card(card: ActionCard) -> void:
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout   ## let the squad reactions finish first
 	if events.any(func(e): return e["type"] == "switch"):
-		## Switch it up: the old hand flies to the discard pile before the new one is dealt.
+		## Switch it up: once Switch has landed, the old hand follows it to the discard pile,
+		## then the new hand is dealt.
+		await get_tree().create_timer(fly_time).timeout
 		await get_tree().create_timer(hand.return_all_to(discard_view.centre())).timeout
 		_update_piles()
 	await _box_moment(gamble, events, card.tag)
@@ -528,6 +530,10 @@ func _build_layout() -> void:
 	discard_view.setup("Discard", Color("5a4a3a"))
 	_place(draw_view, DRAW_RECT)
 	_place(discard_view, DISCARD_RECT)
+	draw_view.make_clickable()
+	discard_view.make_clickable()
+	draw_view.clicked.connect(func(): DeckView.open(self))     ## both piles, side by side
+	discard_view.clicked.connect(func(): DeckView.open(self))
 	energy_label.add_theme_font_size_override("font_size", 34)
 	energy_label.add_theme_color_override("font_color", Color("f2b233"))
 	_place(energy_label, ENERGY_RECT)

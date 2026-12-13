@@ -32,6 +32,7 @@ var _selected := -1               ## index in RunState.deck
 var _tiles: Array = []
 var preview_box: VBoxContainer
 var confirm: Button
+var deck_tab: DeckTab
 
 func _ready() -> void:
 	SaveState.save_run(scene_file_path)   ## arriving here is a safe point: Continue comes back to this screen
@@ -80,6 +81,7 @@ func _ready() -> void:
 	leave.pressed.connect(_back_to_hub)
 	UiStyle.secondary(leave)
 	bottom.add_child(leave)
+	deck_tab = DeckTab.add_to(self)
 
 # ---------- New card week ----------
 
@@ -94,10 +96,11 @@ func _build_new_cards(page: VBoxContainer) -> void:
 		row.add_child(ui)
 		ui.setup(card, NEW_CARD_FACTOR)
 		ui.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ui.card_clicked.connect(_take_new_card)
+		ui.card_clicked.connect(_take_new_card.bind(ui))
 
-func _take_new_card(card: ActionCard) -> void:
+func _take_new_card(card: ActionCard, ui: Control) -> void:
 	RunState.add_card(card)
+	await deck_tab.fly_into(ui, card)
 	_back_to_hub()
 
 # ---------- Upgrade / cut / duplicate weeks ----------

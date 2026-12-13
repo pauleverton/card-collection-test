@@ -286,8 +286,9 @@ func play(card: ActionCard) -> Array:
 		DeckState.draw(card.draw_count)
 		events.append({"type": "retain", "energy": energy - before, "drew": card.draw_count})
 	elif card.tag == "switch":
-		## Switch it up: the rest of your hand goes to the discard pile; draw as many new ones.
-		var count := DeckState.hand.size()
+		## Switch it up: the rest of your hand goes to the discard pile, and you draw a new hand
+		## the size of the one you had (Switch included).
+		var count := DeckState.hand.size() + 1
 		DeckState.discard_hand()
 		DeckState.draw(count)
 		events.append({"type": "switch", "card": card.display_name, "drew": count})

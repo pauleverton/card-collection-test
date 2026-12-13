@@ -109,6 +109,7 @@ func _ready() -> void:
 	var kick_off := _button("Kick off", _kick_off)
 	UiStyle.primary(kick_off)
 	buttons.add_child(kick_off)
+	DeckTab.add_to(self)
 
 	_show_team()
 	

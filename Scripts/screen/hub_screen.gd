@@ -105,6 +105,7 @@ func _ready() -> void:
 	right.add_child(_train_button())
 	right.add_child(_match_button())
 	right.add_child(_forfeit_button())
+	DeckTab.add_to(self)
 
 ## Top: go to training (activity, what it does, cost) — or "trained" once done.
 func _train_button() -> Button:

@@ -247,6 +247,7 @@ func _ready() -> void:
 
 	_build_board()
 	_refresh_squad()
+	DeckTab.add_to(self)
 
 ## The scene, from RunState. A signed player's place is null: his card's spot shows a torn scrap
 ## on a pin, and his map pin has gone. Rebuilt on open, after Scout again and when Scouting is
