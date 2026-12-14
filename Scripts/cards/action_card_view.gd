@@ -1,6 +1,6 @@
 extends Button
 ## One action card drawn as a card: a colour band by type (energy cost + name), the value,
-## the description, and type + rarity along the bottom. A card with `art` is full-art instead:
+## the description, the zones it plays in (5 little boxes), and type + rarity along the bottom. A card with `art` is full-art instead:
 ## the picture is the whole face, with only the energy cost drawn on top (_build_full_art).
 ## The match hand uses it at its normal size (180×250); setup's `factor` makes it bigger
 ## or smaller elsewhere (reward screen 1.3, deck grids ~0.8).
@@ -37,19 +37,28 @@ const VALUE_SIZE_WITH_ART := 30
 const DESC_SIZE := 13
 const FOOTER_SIZE := 12
 const COIN_SIZE := 28
+## The zones strip near the bottom (match hand only): 5 little boxes, your box on the left to their box on the
+## right (as the pitch is drawn), filled in the card's colour where it can be played.
+const SHOW_ZONES := true
+const ZONE_BOX := Vector2(15, 8)     ## one box, at factor 1.0
+const ZONE_GAP := 3.0
+const ZONE_NAMES := ["Your box", "Your half", "Midfield", "Their half", "Their box"]
 
 var card: ActionCard
 var _factor := 1.0
 var _full_art := false           ## true = this card shows its artwork as the whole face
 var _value_label: Label = null   ## the big number, so a chance card can show boosted odds
 var _cost_label: Label = null    ## the energy cost, so a free card (One-Two) can show 0
+var _show_zones := false         ## the zones strip (match hand only)
+
 
 func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
 	pressed.connect(func(): card_clicked.emit(card))
 
 ## `factor` scales the whole card (1.0 = hand size, 1.3 = a big reward card).
-func setup(data: ActionCard, factor: float = 1.0) -> void:
+## `zones` = show where it can be played (the match hand only: that's when you need it).
+func setup(data: ActionCard, factor: float = 1.0, zones: bool = false) -> void:
 	card = data
 	_factor = factor
 	text = ""
@@ -57,6 +66,9 @@ func setup(data: ActionCard, factor: float = 1.0) -> void:
 	_full_art = data.art != null
 	_apply_outline(Color(0, 0, 0, 0), 0)
 	var colour: Color = TYPE_COLOURS.get(data.card_type, Color.GRAY)
+	_show_zones = zones and SHOW_ZONES
+	if _show_zones:
+		tooltip_text = _zones_text(data)
 	if _full_art:
 		_build_full_art(data, colour)
 		return
@@ -66,6 +78,10 @@ func setup(data: ActionCard, factor: float = 1.0) -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.add_child(_band(data, colour))
 	box.add_child(_middle(data))
+	if _show_zones:
+		var strip := _zones(data, colour, SOFT_INK)
+		strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(strip)
 	box.add_child(_footer(data, colour))
 	_ignore_mouse(box)
 
@@ -130,7 +146,9 @@ func show_chance(chance: float) -> void:
 	if chance > card.chance:
 		_value_label.add_theme_color_override("font_color", Color("2e8b4e"))
 
-# ---------- Pieces ---------
+# ---------- Pieces ----------
+
+
 
 ## A full-art card: the picture fills the card (corners rounded to match the card), drawn
 ## BEHIND the card's own edge so the hover and "gets you through" outlines still show on top.
@@ -162,6 +180,17 @@ func _build_full_art(data: ActionCard, colour: Color) -> void:
 		value.add_theme_constant_override("outline_size", int(8 * _factor))
 		add_child(value)
 		value.position = Vector2(BASE_SIZE.x * _factor - margin - value.get_minimum_size().x, margin * 0.5)
+	if _show_zones:                     ## on a dark tab along the bottom edge, so it shows on any art
+		var tab := PanelContainer.new()
+		var tab_style := StyleBoxFlat.new()
+		tab_style.bg_color = Color(INK, 0.75)
+		tab_style.set_corner_radius_all(int(5 * _factor))
+		tab_style.set_content_margin_all(3 * _factor)
+		tab.add_theme_stylebox_override("panel", tab_style)
+		tab.add_child(_zones(data, colour.lightened(0.25), Color(1, 1, 1, 0.7)))
+		add_child(tab)
+		var tab_size := tab.get_combined_minimum_size()
+		tab.position = Vector2((BASE_SIZE.x * _factor - tab_size.x) / 2.0, BASE_SIZE.y * _factor - tab_size.y - margin * 0.6)
 	for child in get_children():
 		_ignore_mouse(child)            ## clicks and hovers go to the card itself, not the pieces on it
 
@@ -193,6 +222,42 @@ func show_free() -> void:
 	var style: StyleBoxFlat = coin.get_theme_stylebox("panel").duplicate()
 	style.bg_color = GOLD
 	coin.add_theme_stylebox_override("panel", style)
+
+## The zones strip: 5 little boxes, filled where the card can be played, empty where it can't.
+func _zones(data: ActionCard, fill: Color, edge: Color) -> Control:
+	var strip := ZoneStrip.new()
+	strip.zones = data.play_zones
+	strip.fill = fill
+	strip.edge = edge
+	strip.box = ZONE_BOX * _factor
+	strip.gap = ZONE_GAP * _factor
+	strip.custom_minimum_size = Vector2(strip.box.x * 5 + strip.gap * 4, strip.box.y + 6 * _factor)
+	return strip
+
+## Hover text: where it can be played, e.g. "Plays in: Your box, Your half".
+static func _zones_text(data: ActionCard) -> String:
+	var names := []
+	for i in 5:
+		if data.play_zones & (1 << i):
+			names.append(ZONE_NAMES[i])
+	return "Plays in: " + (", ".join(names) if not names.is_empty() else "nowhere")
+
+## Draws the 5 boxes (filled = playable there). Its own small Control so it just draws itself.
+class ZoneStrip extends Control:
+	var zones := 0
+	var fill := Color.GRAY
+	var edge := Color.GRAY
+	var box := Vector2(15, 8)
+	var gap := 3.0
+
+	func _draw() -> void:
+		var top := (size.y - box.y) / 2.0
+		for i in 5:
+			var rect := Rect2(Vector2(i * (box.x + gap), top), box)
+			if zones & (1 << i):
+				draw_rect(rect, fill)
+			else:
+				draw_rect(rect.grow(-0.5), edge, false, 1.0)
 
 ## Coloured band across the top: energy cost in a white circle, then the name.
 func _band(data: ActionCard, colour: Color) -> PanelContainer:

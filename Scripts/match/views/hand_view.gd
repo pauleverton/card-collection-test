@@ -44,7 +44,7 @@ func refresh() -> float:
 	var free := DeckState.free_cards.duplicate()   ## each free card marks one tile (copies: the first)
 	for card in DeckState.hand:
 		var ui = CARD_UI.instantiate()
-		ui.setup(card)
+		ui.setup(card, 1.0, true)            ## true: show where it can be played
 		ui.card_clicked.connect(_on_card_clicked.bind(ui))
 		ui.mouse_entered.connect(_on_hover.bind(ui, true))
 		ui.mouse_exited.connect(_on_hover.bind(ui, false))
