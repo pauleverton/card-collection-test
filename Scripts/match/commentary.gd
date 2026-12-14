@@ -115,8 +115,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 			"kick_off_theirs":
 				lines.append("Their kick-off again. ★ %s" % boss_text(m))
 			# --- General ---
-			"retain":
-				lines.append("Kept the ball: +%d energy, drew %d." % [e["energy"], e["drew"]])
+			"boost":
+				lines.append(boost_text(e))
 			"switch":
 				lines.append("Switch it up: a fresh hand of %d." % e["drew"])
 			"drew_free":
@@ -129,8 +129,6 @@ static func describe(m: MatchRules, events: Array) -> String:
 				lines.append("Nobody back! They're straight through to your box.")
 			"bonus":
 				lines.append("Overlap: next card +%d." % e["next_bonus"])
-			"drew":
-				lines.append("Drew a card.")
 			"wrong_phase":
 				lines.append("%s does nothing here." % e["card"])
 			"no_energy":
@@ -153,9 +151,13 @@ static func describe(m: MatchRules, events: Array) -> String:
 			"wrong_side":
 				lines.append("%s can't be played right now." % e["card"])
 			"lumped":
-				lines.append("Lumped it clear! They restart from %s." % e["zone"])
+				lines.append("Lumped it clear into %s!" % e["zone"])
+			"held_up":
+				lines.append("Your striker holds it up! Your ball in %s." % e["zone"])
+			"brought_back":
+				lines.append("Their ball. They bring it back up to %s." % e["zone"])
 			"cleared":
-				lines.append("Nothing on, so it's cleared. Their ball in %s." % e["zone"])	
+				lines.append("Nothing on, so it's cleared. Their ball in %s." % e["zone"])
 			"coach":
 				var again := "" if e["times"] == 1 else " (×%d)" % e["times"]
 				lines.append("%s: +%d coins%s" % [e["name"], e["coins"], again])
@@ -214,6 +216,19 @@ static func our_box_suspense(e: Dictionary) -> String:
 
 ## The big word flashed on your box drawing for this event ({} = none). "tag" = which of their
 ## moves to draw (pass / dribble / cross). Their penalty going in is shown by the "conceded" event.
+## A card's Energy Boost / Draw Count, e.g. "Retain: +1 energy, drew 2 cards." or "Dribble: drew a card."
+static func boost_text(e: Dictionary) -> String:
+	var parts := []
+	if e["energy"] > 0:
+		parts.append("+%d energy" % e["energy"])
+	elif e["boost"] > 0:
+		parts.append("energy already full")
+	if e["drew"] == 1:
+		parts.append("drew a card")
+	elif e["drew"] > 1:
+		parts.append("drew %d cards" % e["drew"])
+	return "%s: %s." % [e["card"], ", ".join(parts)]
+
 static func our_box_flash(e: Dictionary) -> Dictionary:
 	match e["type"]:
 		"blocked":
@@ -221,9 +236,11 @@ static func our_box_flash(e: Dictionary) -> Dictionary:
 		"challenge_won":
 			return {"text": "WON IT!", "colour": GOOD_FLASH, "kind": "won", "tag": ""}
 		"swarmed":
-			return {"text": "SWARMED!", "colour": GOOD_FLASH, "kind": "swarm", "tag": ""}		
+			return {"text": "SWARMED!", "colour": GOOD_FLASH, "kind": "swarm", "tag": ""}
 		"cleared":
-			return {"text": "CLEARED!", "colour": GOOD_FLASH, "kind": "cleared", "tag": ""}			
+			return {"text": "CLEARED!", "colour": GOOD_FLASH, "kind": "cleared", "tag": ""}
+		"lumped":
+			return {"text": "LUMPED IT!", "colour": GOOD_FLASH, "kind": "cleared", "tag": ""}
 		"beaten":
 			return {"text": "BEATEN!", "colour": BAD_FLASH, "kind": "beaten", "tag": ""}
 		"foul":

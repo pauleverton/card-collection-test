@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://dks7y1klsfoee"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_aij0n"]
+
+[resource]
+script = ExtResource("1_aij0n")
+display_name = "Thunderbolt"
+description = "1 in 5 shots from distance go in"
+card_type = "attacking"
+tag = "long_shot"
+base_value = 0
+energy_cost = 3
+usable_when = "attacking"
+play_zones = 8
+chance = 0.2
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

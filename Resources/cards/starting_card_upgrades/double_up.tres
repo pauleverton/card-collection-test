@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://dnki6mt4nfxbq"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_kt15f"]
+[ext_resource type="Resource" uid="uid://csm7q5ip5en0" path="res://Resources/cards/2nd upgrades/swarm.tres" id="2_pxgb2"]
+
+[resource]
+script = ExtResource("1_kt15f")
+display_name = "Track Back"
+card_type = "defending"
+tag = "track_back"
+base_value = 20
+upgrades_to = ExtResource("2_pxgb2")
+usable_when = "defending"
+play_zones = 31
+starting_copies = 2
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

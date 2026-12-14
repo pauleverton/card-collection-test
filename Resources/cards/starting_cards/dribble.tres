@@ -13,4 +13,5 @@ base_value = 20
 upgrades_to = ExtResource("2_donqp")
 usable_when = "attacking"
 play_zones = 31
+draw_count = 1
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

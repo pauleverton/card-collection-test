@@ -268,7 +268,7 @@ func _opponent_name() -> String:
 func _after_action(events: Array) -> void:
 	busy = true
 	if events.any(func(e): return e["type"] in ["advance", "they_break"]) or _fell_short(events) \
-			or (pitch_strip.visible and events.any(func(e): return e["type"] == "cleared")):
+			or (pitch_strip.visible and events.any(func(e): return e["type"] in ["cleared", "lumped"])):
 		await _replay_build(events)
 	## The log in two parts: what you did, at the minute you did it; then whatever happened
 	## as the clock moved on (abilities, stoppage, full time), at the new minute.
@@ -341,6 +341,21 @@ func _replay_build(events: Array) -> void:
 				if pitch_strip.visible:
 					pitch_strip.show_their_ball_at(e["index"], "Cleared")
 					await get_tree().create_timer(SettingsState.t(0.5)).timeout
+			"lumped":
+				## Lump it!: the ball goes long into their half...
+				if pitch_strip.visible:
+					pitch_strip.show_their_ball_at(e["index"], "Lumped")
+					await get_tree().create_timer(SettingsState.t(0.5)).timeout
+			"held_up":
+				## ...and your striker holds it up (your ball there)...
+				if pitch_strip.visible:
+					pitch_strip.show_ball_at(e["index"])
+					await get_tree().create_timer(SettingsState.t(0.4)).timeout
+			"brought_back":
+				## ...or they have it and bring it back to midfield.
+				if pitch_strip.visible:
+					pitch_strip.show_their_ball_at(e["index"], "Brought back")
+					await get_tree().create_timer(SettingsState.t(0.4)).timeout
 			"ran_through":
 				## Their kick-off / ball won, then a break with nothing in the way.
 				pitch_strip.show_their_ball_at(e["index"], "Nobody back!")

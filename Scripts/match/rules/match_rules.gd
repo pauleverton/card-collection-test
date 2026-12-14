@@ -19,7 +19,6 @@ const PRESS_WEIGHT := [0.8, 0.9, 1.0, 1.2, 1.0]
 const ATTACK_WEIGHT := [1.0, 1.2, 1.0, 0.9, 0.8]
 ## Cards that go straight into the next zone, nothing carried over (_straight_to_next_zone).
 const NEXT_ZONE_TAGS := ["cruyff_turn", "eye_of_the_needle"]
-const LUMP_ZONES := 3   ## Lump it!: how many zones upfield it goes (your box -> their half, your half -> their box)
 
 var strength := 40
 ## The opponent's ratings (1.0 = the league average). Set at kick-off.
@@ -297,14 +296,12 @@ func play(card: ActionCard) -> Array:
 		return events
 	energy -= cost_of(card)
 	DeckState.play(card)   ## the card leaves your hand as soon as it's played (and stops being free)
+	var had_ball := has_ball
 	if card.tag == "overlap":
 		next_bonus += card.base_value
 		events.append({"type": "bonus", "next_bonus": next_bonus})
 	elif card.tag == "retain":
-		var before := energy
-		energy = mini(energy + card.energy_boost, StackingRules.max_energy(self))   ## a boss can cap it
-		DeckState.draw(card.draw_count)
-		events.append({"type": "retain", "energy": energy - before, "drew": card.draw_count})
+		pass                  ## Retain, Draw a foul: nothing but their Energy Boost / Draw Count (below)
 	elif card.tag == "switch":
 		## Switch it up: the rest of your hand goes to the discard pile, and you draw a new hand
 		## the size of the one you had (Switch included).
@@ -317,16 +314,31 @@ func play(card: ActionCard) -> Array:
 	elif in_their_box():
 		TheirBoxRules.play_in_box(self, card, events)
 		if card.tag == "one_two" and in_their_box() and not penalty:
-			_one_two_return(events)       ## lost it or fouled: the ball never came back
+			_one_two_return(card, events)   ## lost it or fouled: the ball never came back
 	elif has_ball:
 		_play_in_build_up(card, events)
 	elif in_our_box():
 		YourBoxRules.defend_in_box(self, card, events)
 	else:
 		_defend_build_up(card, events)
+	if has_ball == had_ball and not match_over:
+		_energy_and_draws(card, events)
 	_check_out_of_energy(events)
 	ClockRules.tick_clock(self, events)
 	return events
+
+## Any card's Energy Boost and Draw Count, whatever its tag (Retain, Draw a foul, Dribble...).
+## Only while the ball hasn't changed hands: a new possession starts with fresh energy and its
+## own draw anyway. One-Two's Draw Count is its free card(s), drawn by its own rule instead.
+func _energy_and_draws(card: ActionCard, events: Array) -> void:
+	var draws := 0 if card.tag == "one_two" else card.draw_count
+	if card.energy_boost <= 0 and draws <= 0:
+		return
+	var before := energy
+	energy = mini(energy + card.energy_boost, StackingRules.max_energy(self))   ## a boss can cap it
+	DeckState.draw(draws)
+	events.append({"type": "boost", "card": card.display_name, "boost": card.energy_boost,
+			"energy": energy - before, "drew": draws})
 
 # ---------- Substitutes ----------
 ## Normal time plus added time for subs. The whistle goes here (or after one last shot).
@@ -460,11 +472,8 @@ func _play_in_build_up(card: ActionCard, events: Array) -> void:
 	match card.tag:
 		"pass", "dribble", "long_ball", "nutmeg", "one_two":
 			_attempt_move(card, events)
-			if card.tag == "dribble":
-				DeckState.draw(1)
-				events.append({"type": "drew"})
 			if card.tag == "one_two" and has_ball:
-				_one_two_return(events)
+				_one_two_return(card, events)
 		"long_shot":
 			_long_shot(card, events)
 		"cruyff_turn", "eye_of_the_needle":
@@ -480,11 +489,12 @@ func _attempt_move(card: ActionCard, events: Array) -> void:
 			"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
 	_break_through(events)
 
-## One-Two: the ball comes back. Draw a card that costs 0 until you play it.
-func _one_two_return(events: Array) -> void:
-	var drawn := DeckState.draw_free()
-	if drawn != null:
-		events.append({"type": "drew_free", "card": drawn.display_name})
+## One-Two: the ball comes back. Draw its Draw Count of cards, each costing 0 until you play it.
+func _one_two_return(card: ActionCard, events: Array) -> void:
+	for i in card.draw_count:
+		var drawn := DeckState.draw_free()
+		if drawn != null:
+			events.append({"type": "drew_free", "card": drawn.display_name})
 
 ## Cruyff Turn, Eye of the Needle: straight into the next zone, whatever the bar says. Nothing
 ## carries over: the next zone's bar starts empty (into their box: a chance of 0). An Overlap
@@ -563,18 +573,26 @@ func _score_goal(events: Array) -> void:
 
 # ---------- Them attacking ----------
 
-## Boot it upfield from your own box or half. They end up with the ball, but far from your goal.
+## Lump it!: boot it into their half from your box or half.
+## card % for your striker holds it up and it's your ball there; otherwise it's theirs and they bring it back
+## to midfield, which takes time (winding the clock down). Never into their box: winning it back
+## there would be a shortcut to a shot.
 func _lump_clear(card: ActionCard, events: Array) -> void:
 	if zone > 1:
 		events.append({"type": "wrong_phase", "card": card.display_name})
 		return
-	var we_had_it := has_ball
-	zone = min(zone + LUMP_ZONES, 4)
-	events.append({"type": "lumped", "zone": ZONE_NAMES[zone]})
-	if we_had_it:
-		_start_their_possession(events)
+	zone = 3
+	events.append({"type": "lumped", "zone": ZONE_NAMES[zone], "index": zone})
+	if StackingRules.roll(self, card):
+		events.append({"type": "held_up", "zone": ZONE_NAMES[zone], "index": zone})
+		if not lucky_helpers.is_empty():
+			events.append({"type": "lucky", "helpers": lucky_helpers})   ## only thanks to luck
+		_start_our_possession(events)
 	else:
-		_flip_attack()   ## they keep it, but have to start again from here
+		zone = 2
+		_flip_attack()
+		_extra_minutes += ClockRules.minutes_per_action(self)   ## bringing it back up takes time
+		events.append({"type": "brought_back", "zone": ZONE_NAMES[zone], "index": zone})
 
 func _defend_build_up(card: ActionCard, events: Array) -> void:
 	match card.tag:
@@ -585,7 +603,7 @@ func _defend_build_up(card: ActionCard, events: Array) -> void:
 			events.append({"type": "hold", "card": card.display_name, "power": power,
 					"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
 			if build >= target:
-				_win_ball(events,true)
+				_win_ball(events, true)
 		_:
 			events.append({"type": "wrong_phase", "card": card.display_name})
 
@@ -629,7 +647,7 @@ func _check_out_of_energy(events: Array) -> void:
 	var stuck := (energy == 0 or zone < 4) and not _has_playable_card()
 	if not stuck:
 		return
-	if _clear_if_stuck and zone < 4:
+	if _clear_if_stuck and zone < 3:     ## never cleared into their box (from their half: lost there)
 		_clear_it(events)
 		return
 	if energy > 0:

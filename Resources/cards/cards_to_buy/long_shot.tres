@@ -1,18 +1,17 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://cs0bk7dovjwap"]
 
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_wo622"]
+[ext_resource type="Resource" uid="uid://dks7y1klsfoee" path="res://Resources/cards/cards_to_buy_upgrades/long_shot_upgrade.tres" id="2_bdkb5"]
 
 [resource]
 script = ExtResource("1_wo622")
 display_name = "Long Shot"
-description = "1 in 10 shots from distance go in"
+description = "1 in 20 shots from distance go in"
 card_type = "attacking"
 tag = "long_shot"
-card_rarity = "uncommon"
 base_value = 0
-energy_cost = 2
+upgrades_to = ExtResource("2_bdkb5")
 usable_when = "attacking"
 play_zones = 8
-chance = 0.1
-starting_copies = 1
+chance = 0.05
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

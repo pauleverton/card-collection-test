@@ -226,8 +226,8 @@ func _answer_row(m: MatchRules, card: ActionCard, lunge: bool) -> PanelContainer
 			then = "Beaten: chance %d" % beaten
 			risk = m.lunge_foul_chance() if lunge else roundi((100 - chance) * share / 100.0)
 		"lump_clear":
-			effect = "Clear it out"
-			then = "They keep the ball"
+			effect = "Into their half"
+			then = "%d%% held up" % roundi(m.card_chance(card) * 100)
 		"swarm":
 			effect = "Win the ball"
 			then = "Your ball"

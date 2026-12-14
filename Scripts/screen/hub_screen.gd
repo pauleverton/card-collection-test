@@ -10,6 +10,8 @@ extends Control
 
 const LEAGUE_TABLE := preload("res://Scenes/league_table_view.tscn")
 const FIXTURES_VIEW := preload("res://Scenes/fixtures_view.tscn")
+const TEAM_NAME_SIZE := 56       ## your team name in the header...
+const TEAM_NAME_MIN_SIZE := 34   ## ...shrinks to fit, down to this
 const TRAINING_SCENE := "res://Scenes/training_ground_screen.tscn"
 const TEAM_SHEET_SCENE := "res://Scenes/team_sheet_screen.tscn"
 const BACKGROUND := Color("0f1a14")
@@ -62,14 +64,18 @@ func _ready() -> void:
 	page.add_child(header)
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(_label("%s  ·  WEEK %d OF %d" % [LeagueState.current_tournament_name().to_upper(),
+	var top_line := HBoxContainer.new()
+	top_line.add_theme_constant_override("separation", 24)
+	top_line.add_child(_label("%s  ·  WEEK %d OF %d" % [LeagueState.current_tournament_name().to_upper(),
 			LeagueState.matches_played + 1, LeagueState.matches_per_season()], 20, GREY))
-	titles.add_child(_label(LeagueState.your_name().to_upper(), 56, GOLD))
-	header.add_child(titles)
-	if DevEditor.available():                ## test builds only: change your deck and squad
+	if DevEditor.available():                ## test builds only, on the small line so it takes no room
 		var dev := DevEditor.dev_button("DEV: Test editor", func(): DevEditor.open_run_editor(self))
-		dev.size_flags_vertical = Control.SIZE_SHRINK_END
-		header.add_child(dev)
+		dev.custom_minimum_size.y = 0
+		top_line.add_child(dev)
+	titles.add_child(top_line)
+	var team := _label(LeagueState.your_name().to_upper(), TEAM_NAME_SIZE, GOLD)
+	titles.add_child(team)
+	header.add_child(titles)
 	var next := _label("NEXT:  " + LeagueState.next_opponent_label(), 24, WHITE)
 	next.size_flags_vertical = Control.SIZE_SHRINK_END
 	header.add_child(next)
@@ -77,6 +83,10 @@ func _ready() -> void:
 	coins.size_flags_vertical = Control.SIZE_SHRINK_END
 	coins.add_child(_label("%d coins" % CoinState.coins, 32, GOLD))
 	header.add_child(coins)
+	## A long team name shrinks to fit, so it can never push the coins (and the page) off the screen.
+	var room := get_viewport_rect().size.x - 56 * 2 - 24 * 2 \
+			- next.get_combined_minimum_size().x - coins.get_combined_minimum_size().x
+	_fit(team, room)
 
 	var main := HBoxContainer.new()
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -315,6 +325,17 @@ func _panel(fill: Color, edge: Color, edge_width: int, padding: int) -> PanelCon
 	style.set_content_margin_all(padding)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
+
+## Shrink a label's font until it fits the width (down to TEAM_NAME_MIN_SIZE, then "…").
+func _fit(label: Label, width: float) -> void:
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	while font_size > TEAM_NAME_MIN_SIZE \
+			and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+		font_size -= 2
+	label.add_theme_font_size_override("font_size", font_size)
+	label.clip_text = true                                  ## still too long: cut with "…"
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 func _label(text: String, font_size: int, colour: Color) -> Label:
 	var label := Label.new()

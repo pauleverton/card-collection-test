@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://glm2uku6biqi"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_dtggr"]
+
+[resource]
+script = ExtResource("1_dtggr")
+display_name = "Draw a foul"
+description = "+2 energy"
+card_type = "utility"
+tag = "retain"
+base_value = 0
+energy_cost = 0
+play_zones = 15
+energy_boost = 2
+metadata/_custom_type_script = "uid://c7aob23hi7te0"
