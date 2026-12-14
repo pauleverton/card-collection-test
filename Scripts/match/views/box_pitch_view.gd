@@ -63,6 +63,7 @@ const CLEAR_LAND_Y := 345.0                ## ...landing just outside your box, 
 const CLEAR_TIME := 0.7                    ## ...slower than a pass, so you see it go
 const WIDE_GAP := Vector2(14, 34)          ## a miss goes this far outside the post (pixels)
 const LUNGE_GAP := 18.0                    ## where the tackler ends up, right next to you
+const DOUBLE_GAP := 32.0                   ## Double up: how close the extra man stands beside theirs
 const SWARM_RING := 26.0                   ## Swarm: how close round their man your defenders end up
 const SWARM_HOLD := 0.2                    ## ...a beat surrounded before one comes away with it
 const REBOUND_SHIFT := Vector2(0.12, 0.18) ## a parry spills this far to one side (share of width)
@@ -206,13 +207,13 @@ func act(kind: String, tag: String = "") -> void:
 			_shoot("over")
 		## Your box (set_ours): your players are the "defenders" here.
 		"block":
-			_block()
+			_block(maxi(1, tag.to_int()))   ## tag = how many of your players go in (Double up: 2)
 		"won":
 			_win_tackle()
 		"swarm":
 			_swarm()
 		"cleared":
-			_clear()	
+			_clear()
 		"beaten":
 			_beaten()
 		"foul":
@@ -332,20 +333,34 @@ func _shoot(result: String) -> void:
 
 ## Your box: your nearest man gets right in front of him (goal side), then shepherds him
 ## back and wide. A gold ring pulses round the blocker. They keep the ball.
-func _block() -> void:
+## players > 1 (Double up): the next nearest come across too and close him down from the sides,
+## so you see them come together, then all of them stay tight on him as he's pushed wide.
+func _block(players: int = 1) -> void:
 	var them: Vector2 = _to[_carrier]
 	var blocker := _nearest_defender(them)
 	if blocker == "":
 		return
 	var to_goal := (Vector2(REF_SIZE.x / 2, GOAL_LINE) - them).normalized()
-	var side := Vector2(-to_goal.y, to_goal.x) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	var across := Vector2(-to_goal.y, to_goal.x)
+	var side := across * (1.0 if _rng.randf() < 0.5 else -1.0)
 	var pushed := _keep_yours(them - to_goal * 34 + side * 34)
+	var helpers := _nearest_defenders(them, players).filter(func(k): return k != blocker)
+	var flank := {}                                  ## helper -> where he stands, beside their man
+	for i in helpers.size():
+		var dir := -1.0 if i % 2 == 0 else 1.0       ## first helper one side, the next the other
+		flank[helpers[i]] = across * dir * DOUBLE_GAP + to_goal * 8.0 * (floorf(i / 2.0) + 1.0)
 	_ring_key = blocker
 	ring = 1.0
 	create_tween().tween_property(self, "ring", 0.0, SettingsState.t(ACT_TIME * 2.0))
-	_move({blocker: them + to_goal * 30}, ACT_TIME * 0.5)
-	_after(ACT_TIME * 0.5, func():
-		_move({_carrier: pushed, "ball": pushed + BALL_OFFSET, blocker: pushed + to_goal * 30}, ACT_TIME))
+	var first := {blocker: them + to_goal * 30}
+	for k in flank:
+		first[k] = them + flank[k]
+	_move(first, ACT_TIME * (0.8 if helpers.size() > 0 else 0.5))
+	_after(ACT_TIME * (0.8 if helpers.size() > 0 else 0.5) + (SWARM_HOLD if helpers.size() > 0 else 0.0), func():
+		var second := {_carrier: pushed, "ball": pushed + BALL_OFFSET, blocker: pushed + to_goal * 30}
+		for k in flank:
+			second[k] = pushed + flank[k]               ## they stay on him
+		_move(second, ACT_TIME))
 
 ## Your box: your man goes in, takes the ball off their man's feet and carries it away
 ## (away from your goal); their man is knocked aside.
@@ -452,6 +467,12 @@ func _line_up(keys: Array, across: Vector2, targets: Dictionary) -> void:
 		var x := lerpf(across.x, across.y, t) * REF_SIZE.x
 		var y := REF_SIZE.y * PEN_LINE_Y + (8.0 if i % 2 == 1 else 0.0)   ## a little staggered
 		targets[keys[i]] = Vector2(x, y)
+
+## Your n players nearest a spot, nearest first.
+func _nearest_defenders(at: Vector2, n: int) -> Array:
+	var keys := _defenders.map(func(d): return d["key"])
+	keys.sort_custom(func(a, b): return at.distance_to(_to[a]) < at.distance_to(_to[b]))
+	return keys.slice(0, n)
 
 func _nearest_defender(at: Vector2) -> String:
 	var nearest := ""

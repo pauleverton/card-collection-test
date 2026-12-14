@@ -143,7 +143,10 @@ static func describe(m: MatchRules, events: Array) -> String:
 				else:
 					lines.append("[color=gold][b]STOPPAGE TIME![/b] One last shot...[/color]")
 			"not_here":
-				lines.append("%s can't be played here." % e["card"])
+				if e.get("why", "") != "":
+					lines.append(e["why"])        ## e.g. "Swarm needs 2 defenders on the pitch, or..."
+				else:
+					lines.append("%s can't be played here." % e["card"])
 			"boss_banned":
 				lines.append("%s is banned this match. ★ %s" % [e["card"], boss_text(m)])
 			"no_options":
@@ -232,7 +235,9 @@ static func boost_text(e: Dictionary) -> String:
 static func our_box_flash(e: Dictionary) -> Dictionary:
 	match e["type"]:
 		"blocked":
-			return {"text": "BLOCKED!  Chance %d" % e["quality"], "colour": GOOD_FLASH, "kind": "block", "tag": ""}
+			var players: int = e.get("players", 1)
+			var word := "BLOCKED!" if players < 2 else "%s!" % e["card"].to_upper()   ## e.g. "DOUBLE UP!"
+			return {"text": "%s  Chance %d" % [word, e["quality"]], "colour": GOOD_FLASH, "kind": "block", "tag": str(players)}
 		"challenge_won":
 			return {"text": "WON IT!", "colour": GOOD_FLASH, "kind": "won", "tag": ""}
 		"swarmed":

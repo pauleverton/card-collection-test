@@ -13,4 +13,5 @@ base_value = 0
 energy_cost = 3
 usable_when = "defending"
 play_zones = 1
+needs_count = 2
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

@@ -5,12 +5,13 @@
 
 [resource]
 script = ExtResource("1_kt15f")
-display_name = "Track Back"
+display_name = "Double up"
+description = "Double up on attackers!"
 card_type = "defending"
 tag = "track_back"
-base_value = 20
+base_value = 50
 upgrades_to = ExtResource("2_pxgb2")
 usable_when = "defending"
 play_zones = 31
-starting_copies = 2
+needs_count = 1
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

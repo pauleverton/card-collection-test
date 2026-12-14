@@ -19,6 +19,7 @@ const PRESS_WEIGHT := [0.8, 0.9, 1.0, 1.2, 1.0]
 const ATTACK_WEIGHT := [1.0, 1.2, 1.0, 0.9, 0.8]
 ## Cards that go straight into the next zone, nothing carried over (_straight_to_next_zone).
 const NEXT_ZONE_TAGS := ["cruyff_turn", "eye_of_the_needle"]
+const LINE_PLAYERS := {"defence": "defender", "midfield": "midfielder", "attack": "attacker", "goalkeeper": "goalkeeper"}
 
 var strength := 40
 ## The opponent's ratings (1.0 = the league average). Set at kick-off.
@@ -233,12 +234,37 @@ func can_play_here(card: ActionCard) -> bool:
 		return _has_card_to_boost(card)   ## no point (and you'd lose the ball) with nothing to boost
 	if card.tag == "switch":
 		return DeckState.hand.size() > 1  ## no point with nothing else in your hand to swap
-	if card.tag == "swarm":
-		return YourBoxRules.swarm_ready()
+	if not needs_met(card):
+		return false     ## Swarm, Double up...: not enough players / cards with you
 	if in_their_box() and TheirBoxRules.box_tag(card.tag) in ["pass", "dribble", "cross"]:
 		return energy - cost_of(card) >= TheirBoxRules.SHOT_COST   ## always keep enough to shoot
 	return true
+	
+## A card's "Needs players" setting: enough players from its line on the pitch (the boss's victims
+## and the bench don't count), OR enough OTHER cards of its type in your hand. 0 = no condition.
+func needs_met(card: ActionCard) -> bool:
+	if card.needs_count <= 0:
+		return true
+	var type := card.card_type if card.needs_card_type == "same" else card.needs_card_type
+	var cards := DeckState.hand.filter(func(c): return c.card_type == type).size()
+	if card.card_type == type and DeckState.hand.has(card):
+		cards -= 1                                    ## the card itself doesn't count
+	var players := RunState.active_players().filter(func(p): return p.line() == card.needs_line).size()
+	return cards >= card.needs_count or players >= card.needs_count
 
+## Why a card can't be played here, when it's worth saying ("" = just "can't be played here").
+## Today: a "Needs players" card without the players or cards it needs.
+func why_not_here(card: ActionCard) -> String:
+	if card.play_zones & (1 << zone) != 0 and _does_something_here(card) and not needs_met(card):
+		return "%s needs %s on the pitch, or %s in your hand." % [card.display_name,
+				_how_many(card.needs_count, LINE_PLAYERS.get(card.needs_line, "player")),
+				_how_many(card.needs_count, "other %s card" % (card.card_type if card.needs_card_type == "same" else card.needs_card_type))]
+	return ""
+
+## "2 defenders", "1 other defending card".
+func _how_many(n: int, thing: String) -> String:
+	return "%d %s%s" % [n, thing, "" if n == 1 else "s"]
+	
 ## Do the rules have something for this card to do right here? This mirrors play(): each
 ## situation only knows certain tags. A card ticked for a zone where its tag does nothing would
 ## otherwise cost energy and say "does nothing here" (or count as a lunge in your box).
@@ -292,7 +318,7 @@ func play(card: ActionCard) -> Array:
 		events.append({"type": "boss_banned", "card": card.display_name})
 		return events
 	if not can_play_here(card):
-		events.append({"type": "not_here", "card": card.display_name})
+		events.append({"type": "not_here", "card": card.display_name, "why": why_not_here(card)})
 		return events
 	energy -= cost_of(card)
 	DeckState.play(card)   ## the card leaves your hand as soon as it's played (and stops being free)

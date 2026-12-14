@@ -25,6 +25,15 @@ extends Resource
 @export_range(1, 10) var copies_when_added: int = 1
 ## Optional artwork. Empty = the card face simply leaves it out.
 @export var art: Texture2D
+@export_group("Needs players")
+## The card can only be played with this many players from Needs Line on the pitch (subs who
+## came on count, the bench doesn't), OR this many OTHER cards of Needs Card Type in your hand.
+## 0 = no condition. Swarm: 2 (defence), Double up: 1.
+@export_range(0, 5) var needs_count: int = 0
+@export_enum("defence", "midfield", "attack", "goalkeeper") var needs_line: String = "defence"
+## Which cards in your hand count: "same" = the same type as this card.
+@export var needs_card_type: String = "same"
+
 
 ## Turns tag and card_type into dropdowns built from CardTags, so there's only one list.
 func _validate_property(property: Dictionary) -> void:
@@ -34,6 +43,9 @@ func _validate_property(property: Dictionary) -> void:
 	elif property.name == "card_type":
 		property.hint = PROPERTY_HINT_ENUM
 		property.hint_string = ",".join(CardTags.TYPES)
+	elif property.name == "needs_card_type":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = ",".join(["same"] + CardTags.TYPES)
 
 func can_upgrade() -> bool:
 	return upgrades_to != null
