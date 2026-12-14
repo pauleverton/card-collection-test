@@ -13,12 +13,16 @@ const MAX_HAND_SIZE := 10
 ## The match screen reads these with take_new_draws() / take_reshuffled(), which reset them.
 var drawn_since_shown := 0
 var reshuffled := false
+## Cards in your hand that cost 0 until you play them (drawn by One-Two). A card here once =
+## one free play of it (with two copies in hand, whichever you play first is the free one).
+var free_cards: Array = []
 
 func start_match(deck: Array) -> void:
 	draw_pile = deck.duplicate()
 	draw_pile.shuffle()
 	hand.clear()
 	discard_pile.clear()
+	free_cards.clear()
 	drawn_since_shown = 0
 	reshuffled = false
 
@@ -39,12 +43,27 @@ func draw(count: int) -> void:
 
 func play(card: ActionCard) -> void:
 	hand.erase(card)
+	free_cards.erase(card)     ## a free card is free once
 	discard_pile.append(card)
+
+## The energy this card costs now: 0 if One-Two made it free, otherwise its own cost.
+func cost_of(card: ActionCard) -> int:
+	return 0 if free_cards.has(card) else card.energy_cost
+
+## Draw one card that costs 0 until it's played (One-Two). Returns it (null if nothing to draw).
+func draw_free() -> ActionCard:
+	var before := hand.size()
+	draw(1)
+	if hand.size() == before:
+		return null
+	free_cards.append(hand.back())
+	return hand.back()
 
 ## The whole hand to the discard pile (Switch it up).
 func discard_hand() -> void:
 	discard_pile.append_array(hand)
 	hand.clear()
+	free_cards.clear()
 
 ## Not used yet: kept for a planned "recall" card or player (last discarded card back to hand).
 func recall_last_discarded() -> ActionCard:

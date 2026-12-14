@@ -41,6 +41,7 @@ func refresh() -> float:
 		old_places.append([child.position, child.rotation_degrees])
 		remove_child(child)
 		child.queue_free()
+	var free := DeckState.free_cards.duplicate()   ## each free card marks one tile (copies: the first)
 	for card in DeckState.hand:
 		var ui = CARD_UI.instantiate()
 		ui.setup(card)
@@ -48,6 +49,9 @@ func refresh() -> float:
 		ui.mouse_entered.connect(_on_hover.bind(ui, true))
 		ui.mouse_exited.connect(_on_hover.bind(ui, false))
 		add_child(ui)
+		if free.has(card):
+			free.erase(card)
+			ui.show_free()
 	_layout()
 	var new_count := DeckState.take_new_draws()
 	## The old cards are the first ones in the hand (new ones go on the end). Only slide them if

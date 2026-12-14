@@ -66,6 +66,10 @@ func _ready() -> void:
 			LeagueState.matches_played + 1, LeagueState.matches_per_season()], 20, GREY))
 	titles.add_child(_label(LeagueState.your_name().to_upper(), 56, GOLD))
 	header.add_child(titles)
+	if DevEditor.available():                ## test builds only: change your deck and squad
+		var dev := DevEditor.dev_button("DEV: Test editor", func(): DevEditor.open_run_editor(self))
+		dev.size_flags_vertical = Control.SIZE_SHRINK_END
+		header.add_child(dev)
 	var next := _label("NEXT:  " + LeagueState.next_opponent_label(), 24, WHITE)
 	next.size_flags_vertical = Control.SIZE_SHRINK_END
 	header.add_child(next)

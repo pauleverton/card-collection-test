@@ -35,6 +35,9 @@ const TACKLE_FOUL_SHARE := 30    ## % of failed tackles that are fouls (a penalt
 const LUNGE_FOUL_SHARE := 40     ## % of failed lunges that are fouls
 const BEATEN_BONUS := 10         ## failed challenge: their next move happens straight away, +this
 const TRACK_BACK_BOX_SCALE := 0.5  ## Track Back in your box lowers the chance by half its power
+## Swarm wins the ball outright, but only with this many other defending cards in your hand,
+## or this many of the players on the pitch in defence (the bench doesn't count; a sub on does).
+const SWARM_NEEDS := 2
 
 # ---------- Questions ----------
 
@@ -80,7 +83,14 @@ static func lunge_foul_chance(m: MatchRules) -> int:
 
 ## True if this card could be thrown away by a lunge (anything that isn't a defending card).
 static func is_lunge(m: MatchRules, card: ActionCard) -> bool:
-	return m.in_our_box() and card.tag not in ["block", "tackle", "track_back", "lump_clear", "retain", "overlap"]
+	return m.in_our_box() and card.tag not in ["block", "tackle", "track_back", "lump_clear", "retain", "overlap", "swarm"]
+
+## Can Swarm be played? SWARM_NEEDS other defending cards in your hand (Swarm itself doesn't
+## count), or SWARM_NEEDS players in defence on the pitch right now (a boss's victims don't count).
+static func swarm_ready() -> bool:
+	var defending_cards := DeckState.hand.filter(func(c): return c.card_type == "defending").size() - 1
+	var defenders := RunState.active_players().filter(func(p): return p.line() == "defence").size()
+	return defending_cards >= SWARM_NEEDS or defenders >= SWARM_NEEDS
 
 ## Can you lunge now? (In your box, someone back, the energy, and a card to throw away.)
 static func can_lunge(m: MatchRules) -> bool:
@@ -116,6 +126,7 @@ static func shot_helpers(m: MatchRules) -> Array:
 
 ## They're in your box: draw their starting chance and plan their attack.
 static func set_their_chance(m: MatchRules) -> void:
+	m.attack_number += 1
 	m.quality = m._draw_from(m.their_chance_pile, THEIR_CHANCE_DECK)
 	plan_attack(m)
 
@@ -141,6 +152,10 @@ static func defend_in_box(m: MatchRules, card: ActionCard, events: Array) -> voi
 			events.append({"type": "blocked", "card": card.display_name, "quality": m.quality})
 		"tackle":
 			box_challenge(m, card, tackle_chance(m, card), TACKLE_FOUL_SHARE, false, events)
+		"swarm":
+			m.next_bonus = 0
+			events.append({"type": "swarmed", "card": card.display_name})
+			m._win_ball(events,true)
 
 ## A tackle or a lunge in your box: win the ball, or be beaten (sometimes a foul: penalty).
 static func box_challenge(m: MatchRules, card: ActionCard, chance: int, foul_share: int, is_lunge_challenge: bool, events: Array) -> void:
@@ -149,7 +164,7 @@ static func box_challenge(m: MatchRules, card: ActionCard, chance: int, foul_sha
 	events.append({"type": "challenge", "card": card.display_name, "chance": chance, "lunge": is_lunge_challenge})
 	if randi_range(1, 100) <= chance:
 		events.append({"type": "challenge_won"})
-		m._win_ball(events)
+		m._win_ball(events, true)
 		return
 	if randi_range(1, 100) <= foul_share:
 		events.append({"type": "foul"})

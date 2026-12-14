@@ -85,6 +85,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 					lines.append("%s! %d%% to win it..." % [e["card"], e["chance"]])
 			"challenge_won":
 				lines.append("Got it!")
+			"swarmed":
+				lines.append("Swarmed! They're surrounded.")
 			"beaten":
 				lines.append("Beaten! They go again (+%d)." % e["bonus"])
 			"foul":
@@ -117,6 +119,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 				lines.append("Kept the ball: +%d energy, drew %d." % [e["energy"], e["drew"]])
 			"switch":
 				lines.append("Switch it up: a fresh hand of %d." % e["drew"])
+			"drew_free":
+				lines.append("One-Two: %s comes back free." % e["card"])
 			"ability":
 				lines.append("[color=gold]%s[/color]" % e["text"])
 			"sure_goal":
@@ -150,6 +154,8 @@ static func describe(m: MatchRules, events: Array) -> String:
 				lines.append("%s can't be played right now." % e["card"])
 			"lumped":
 				lines.append("Lumped it clear! They restart from %s." % e["zone"])
+			"cleared":
+				lines.append("Nothing on, so it's cleared. Their ball in %s." % e["zone"])	
 			"coach":
 				var again := "" if e["times"] == 1 else " (×%d)" % e["times"]
 				lines.append("%s: +%d coins%s" % [e["name"], e["coins"], again])
@@ -159,7 +165,7 @@ static func describe(m: MatchRules, events: Array) -> String:
 
 ## The gamble line for a card played in their box ("" = no gamble, show nothing extra).
 static func gamble_text(m: MatchRules, card: ActionCard) -> String:
-	if not m.in_their_box() or not m.can_play_here(card) or card.energy_cost > m.energy:
+	if not m.in_their_box() or not m.can_play_here(card) or m.cost_of(card) > m.energy:
 		return ""
 	if card.tag == "shot":
 		return "SHOT!  Keeper dives..."
@@ -214,6 +220,10 @@ static func our_box_flash(e: Dictionary) -> Dictionary:
 			return {"text": "BLOCKED!  Chance %d" % e["quality"], "colour": GOOD_FLASH, "kind": "block", "tag": ""}
 		"challenge_won":
 			return {"text": "WON IT!", "colour": GOOD_FLASH, "kind": "won", "tag": ""}
+		"swarmed":
+			return {"text": "SWARMED!", "colour": GOOD_FLASH, "kind": "swarm", "tag": ""}		
+		"cleared":
+			return {"text": "CLEARED!", "colour": GOOD_FLASH, "kind": "cleared", "tag": ""}			
 		"beaten":
 			return {"text": "BEATEN!", "colour": BAD_FLASH, "kind": "beaten", "tag": ""}
 		"foul":

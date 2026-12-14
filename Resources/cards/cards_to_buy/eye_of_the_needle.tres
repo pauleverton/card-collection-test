@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://cda23fneotvh7"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_ijatj"]
+
+[resource]
+script = ExtResource("1_ijatj")
+display_name = "Eye of the needle"
+description = "Perfectly weighted pass bypasses the opposition"
+card_type = "attacking"
+tag = "eye_of_the_needle"
+card_rarity = "uncommon"
+base_value = 0
+energy_cost = 3
+usable_when = "attacking"
+play_zones = 14
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

@@ -61,4 +61,4 @@ static func _play_on(m: MatchRules) -> bool:
 	if m.in_their_box():
 		return m.energy >= TheirBoxRules.SHOT_COST   ## the Shoot button
 	return DeckState.hand.any(func(c): return c.tag == "long_shot" \
-			and c.energy_cost <= m.energy and m.can_play_here(c))
+			and m.cost_of(c) <= m.energy and m.can_play_here(c))

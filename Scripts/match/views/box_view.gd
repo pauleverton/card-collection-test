@@ -159,7 +159,7 @@ func show_state(m: MatchRules) -> void:
 	for card in DeckState.hand:
 		if TheirBoxRules.box_tag(card.tag) not in BUILD_TAGS or card.display_name in seen:
 			continue
-		if not m.can_play_here(card) or card.energy_cost > m.energy:
+		if not m.can_play_here(card) or m.cost_of(card) > m.energy:
 			continue
 		seen.append(card.display_name)
 		var row := _build_row(m, card)
@@ -186,7 +186,7 @@ func _hovered_card() -> ActionCard:
 
 ## Can you play this Shoot card right now (right place, enough energy)?
 func _can_shoot_with(card: ActionCard) -> bool:
-	return card.tag == "shot" and _m.can_play_here(card) and card.energy_cost <= _m.energy
+	return card.tag == "shot" and _m.can_play_here(card) and _m.cost_of(card) <= _m.energy
 
 ## The card tile: a hovered Shoot card shows ITS odds; otherwise your best playable one, by name.
 func _show_card_tile() -> void:
@@ -216,11 +216,11 @@ func _show_card_tile() -> void:
 	var power := m.power_of(card)
 	if _can_shoot_with(card):
 		_card_odds.text = "%d%%" % m.basic_shot_odds_at(m.quality + power)
-		_card_note.text = "%d energy · +%d" % [card.energy_cost, power]
+		_card_note.text = "%d energy · +%d" % [m.cost_of(card), power]
 		_card_tile.modulate = Color.WHITE
 	else:
 		_card_odds.text = "—"
-		_card_note.text = "needs %d energy" % card.energy_cost
+		_card_note.text = "needs %d energy" % m.cost_of(card)
 		_card_tile.modulate = Color(1, 1, 1, 0.6)
 	## Gold edge while it's the card under your mouse, so you can see the tile is following it.
 	var edge := GOLD if hovering else TILE_EDGE
@@ -272,7 +272,7 @@ func _build_row(m: MatchRules, card: ActionCard) -> PanelContainer:
 	var gain_label := _label("+%d" % gain, 22, GREEN)
 	gain_label.custom_minimum_size.x = 50
 	row.add_child(gain_label)
-	var energy_left := m.energy - card.energy_cost
+	var energy_left := m.energy - m.cost_of(card)
 	var then_label := _label("then shoot %d%%" % _best_shot_at(m, m.quality + gain, energy_left), 18, LIGHT)
 	then_label.custom_minimum_size.x = 150
 	row.add_child(then_label)
@@ -309,7 +309,7 @@ func _risk_bar(risk: int) -> ProgressBar:
 func _best_shot_at(m: MatchRules, q: int, energy: int) -> int:
 	var best := m.basic_shot_odds_at(q)
 	for card in DeckState.hand:
-		if card.tag == "shot" and card.energy_cost <= energy:
+		if card.tag == "shot" and DeckState.cost_of(card) <= energy:
 			best = maxi(best, m.basic_shot_odds_at(q + m.power_of(card)))
 	return best
 

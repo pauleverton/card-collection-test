@@ -34,8 +34,8 @@ const REBOUND_QUALITY := 30
 const KEEPER_STRETCH := 1.5
 
 ## Cards that play like another kind of card in the box (same gain, risk and foul chance).
-## Nutmeg is a free Dribble.
-const PLAYS_AS := {"nutmeg": "dribble"}
+## Nutmeg is a free Dribble; One-Two is a pass (then draws a free card: MatchRules.play).
+const PLAYS_AS := {"nutmeg": "dribble", "one_two": "pass"}
 
 # ---------- Questions ----------
 

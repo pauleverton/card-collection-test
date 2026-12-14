@@ -42,7 +42,7 @@ var card: ActionCard
 var _factor := 1.0
 var _full_art := false           ## true = this card shows its artwork as the whole face
 var _value_label: Label = null   ## the big number, so a chance card can show boosted odds
-
+var _cost_label: Label = null    ## the energy cost, so a free card (One-Two) can show 0
 
 func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
@@ -113,10 +113,13 @@ func _apply_outline(outline: Color, width: int) -> void:
 			style.set_border_width_all(2)
 		add_theme_stylebox_override(state, style)
 
-## The value as shown: a chance card shows its % (Long Shot: 10%), everything else its value.
+## The value as shown: a chance card shows its % (Long Shot: 10%), a card with no value (0, e.g.
+## Cruyff Turn, Switch it up) shows nothing, everything else its value.
 static func value_text(data: ActionCard) -> String:
 	if data.base_value == 0 and data.chance > 0:
 		return "%d%%" % roundi(data.chance * 100)
+	if data.base_value == 0:
+		return ""
 	return str(data.base_value)
 	
 ## A chance card shows its chance as it stands in this match (green when boosted, e.g. by Lucky Charm).
@@ -127,9 +130,7 @@ func show_chance(chance: float) -> void:
 	if chance > card.chance:
 		_value_label.add_theme_color_override("font_color", Color("2e8b4e"))
 
-# ---------- Pieces ----------
-
-
+# ---------- Pieces ---------
 
 ## A full-art card: the picture fills the card (corners rounded to match the card), drawn
 ## BEHIND the card's own edge so the hover and "gets you through" outlines still show on top.
@@ -180,7 +181,18 @@ func _cost_coin(data: ActionCard, colour: Color) -> PanelContainer:
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	coin.add_child(cost)
+	_cost_label = cost
 	return coin
+
+## This card is free to play (One-Two drew it): 0 in a gold circle.
+func show_free() -> void:
+	if _cost_label == null:
+		return
+	_cost_label.text = "0"
+	var coin: PanelContainer = _cost_label.get_parent()
+	var style: StyleBoxFlat = coin.get_theme_stylebox("panel").duplicate()
+	style.bg_color = GOLD
+	coin.add_theme_stylebox_override("panel", style)
 
 ## Coloured band across the top: energy cost in a white circle, then the name.
 func _band(data: ActionCard, colour: Color) -> PanelContainer:
@@ -216,6 +228,7 @@ func _middle(data: ActionCard) -> VBoxContainer:
 	var value := _label(value_text(data), VALUE_SIZE, INK)
 	_value_label = value
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.visible = value.text != ""         ## no value: the description sits in the middle on its own
 	middle.add_child(value)
 	var desc := _label(data.description, DESC_SIZE, SOFT_INK)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

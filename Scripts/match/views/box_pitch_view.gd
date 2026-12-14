@@ -58,8 +58,13 @@ const RUN_Y := Vector2(0.30, 0.42)         ## after a pass, the passer runs into
 const CROSS_ARC := 110.0                   ## how high a cross goes
 const SHOT_ARC := 30.0                     ## a shot lifts a little
 const OVER_ARC := 75.0                     ## ...one blazed over the bar lifts a lot
+const CLEAR_ARC := 35.0                    ## your box: the ball booted clear, upfield...
+const CLEAR_LAND_Y := 345.0                ## ...landing just outside your box, below the words band
+const CLEAR_TIME := 0.7                    ## ...slower than a pass, so you see it go
 const WIDE_GAP := Vector2(14, 34)          ## a miss goes this far outside the post (pixels)
 const LUNGE_GAP := 18.0                    ## where the tackler ends up, right next to you
+const SWARM_RING := 26.0                   ## Swarm: how close round their man your defenders end up
+const SWARM_HOLD := 0.2                    ## ...a beat surrounded before one comes away with it
 const REBOUND_SHIFT := Vector2(0.12, 0.18) ## a parry spills this far to one side (share of width)
 ## A penalty: everyone but the keeper and the taker waits outside the box, clear of the D.
 const PEN_LINE_Y := 0.63                   ## how far down they stand (share of the height; the box ends at ~0.58)
@@ -204,6 +209,10 @@ func act(kind: String, tag: String = "") -> void:
 			_block()
 		"won":
 			_win_tackle()
+		"swarm":
+			_swarm()
+		"cleared":
+			_clear()	
 		"beaten":
 			_beaten()
 		"foul":
@@ -352,6 +361,37 @@ func _win_tackle() -> void:
 	_after(ACT_TIME * 0.6, func():
 		_ball_free = true                                      ## not at THEIR feet any more
 		_move({tackler: away, "ball": away + BALL_OFFSET, _carrier: them - line * 18}, ACT_TIME))
+
+## Your box, Swarm: every one of your defenders closes in round their man, a beat, then the
+## nearest comes away with the ball.
+func _swarm() -> void:
+	var them: Vector2 = _to[_carrier]
+	var winner := _nearest_defender(them)
+	if winner == "":
+		return
+	var circle := {}
+	for i in _defenders.size():
+		var angle := TAU * i / _defenders.size() - PI / 2.0
+		circle[_defenders[i]["key"]] = them + Vector2(cos(angle), sin(angle)) * SWARM_RING
+	_move(circle, ACT_TIME)
+	var side := 1.0 if them.x < REF_SIZE.x / 2 else -1.0
+	var away := (them + Vector2(side * 90, 45)).clamp(Vector2(24, GOAL_LINE + 24), REF_SIZE - Vector2(24, 24))
+	_after(ACT_TIME + SWARM_HOLD, func():
+		_ball_free = true                                      ## not at THEIR feet any more
+		_move({winner: away, "ball": away + BALL_OFFSET}, ACT_TIME))
+
+## Your box: you've won it but there's nothing on, so whoever has it boots it clear: a lofted
+## ball across to the far side, out of the box (kept in the picture so you see where it went).
+func _clear() -> void:
+	var ball: Vector2 = _to["ball"]
+	var kicker := _nearest_defender(ball)
+	var far_side := REF_SIZE.x * (0.85 if ball.x < REF_SIZE.x / 2 else 0.15)
+	var out := Vector2(far_side, CLEAR_LAND_Y)
+	_ball_free = true
+	var targets := {"ball": out}
+	if kicker != "":
+		targets[kicker] = ball - BALL_OFFSET + (out - ball).normalized() * 10   ## a step into the kick
+	_move(targets, CLEAR_TIME, [], CLEAR_ARC)
 
 ## Run something after a pause (game-speed scaled), for two-part moves.
 func _after(seconds: float, then: Callable) -> void:

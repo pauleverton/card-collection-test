@@ -40,6 +40,7 @@ var stage := Control.new()               ## holds the whole match screen, see _b
 var _action_minute := 0                  ## the minute on the clock when you last acted (for the commentary log)
 const BOX_SUSPENSE := 0.9      ## seconds on "Short pass... 30% risk" before the result
 const BOX_RESULT_PAUSE := 0.8  ## seconds on "CLOSED DOWN!" / "+15!" before the screen moves on
+const SWARM_EXTRA_PAUSE := 0.6 ## Swarm takes longer to play out (everyone closes in, then away)
 
 ## ---------- Layout ----------
 ## Everything sits on a 1920×1080 "stage" kept in the middle of the window, so a wider
@@ -55,6 +56,7 @@ const BOX_RECT := Rect2(356, 186, 1208, 580)         ## the box view: bar + pitc
 const COMMENTARY_RECT := Rect2(1588, 186, 300, 580)  ## down the right
 const HAND_RECT := Rect2(356, 770, 1208, 310)        ## centred under the pitch
 const DRAW_RECT := Rect2(32, 898, 110, 150)          ## bottom-left
+const DEV_RECT := Rect2(32, 126, 230, 44)            ## test builds: under the league and round
 const ENERGY_RECT := Rect2(162, 948, 170, 60)        ## next to the draw pile
 const DISCARD_RECT := Rect2(1778, 898, 110, 150)     ## bottom-right
 const ACTION_RECT := Rect2(1588, 918, 170, 110)      ## Shoot or Let them through (never both at once)
@@ -265,7 +267,8 @@ func _opponent_name() -> String:
 ## Every action ends here, so the screen update and the full-time check happen in one place.
 func _after_action(events: Array) -> void:
 	busy = true
-	if events.any(func(e): return e["type"] in ["advance", "they_break"]) or _fell_short(events):
+	if events.any(func(e): return e["type"] in ["advance", "they_break"]) or _fell_short(events) \
+			or (pitch_strip.visible and events.any(func(e): return e["type"] == "cleared")):
 		await _replay_build(events)
 	## The log in two parts: what you did, at the minute you did it; then whatever happened
 	## as the clock moved on (abilities, stoppage, full time), at the new minute.
@@ -287,6 +290,15 @@ func _after_action(events: Array) -> void:
 		_show_full_time()          ## stays busy: nothing can be played after the whistle
 		return
 	busy = false
+
+## Test builds: put any card into your hand (DevEditor). Not mid-animation.
+func _open_hand_editor() -> void:
+	if busy or pitch.match_over:
+		return
+	busy = true
+	DevEditor.open_hand_editor(self, func():
+		busy = false
+		refresh_all())
 
 ## Did a card add to your build-up and then you lost the ball (out of energy / no way forward)?
 func _fell_short(events: Array) -> bool:
@@ -324,6 +336,11 @@ func _replay_build(events: Array) -> void:
 			"goal":
 				_say("[color=gold][b]GOAL![/b][/color]", false)
 				await get_tree().create_timer(SettingsState.t(0.8)).timeout
+			"cleared":
+				## Won it with nothing to play: booted one zone upfield, their ball there.
+				if pitch_strip.visible:
+					pitch_strip.show_their_ball_at(e["index"], "Cleared")
+					await get_tree().create_timer(SettingsState.t(0.5)).timeout
 			"ran_through":
 				## Their kick-off / ball won, then a break with nothing in the way.
 				pitch_strip.show_their_ball_at(e["index"], "Nobody back!")
@@ -533,6 +550,8 @@ func _build_layout() -> void:
 	draw_view.make_clickable()
 	discard_view.make_clickable()
 	draw_view.clicked.connect(func(): DeckView.open(self))     ## both piles, side by side
+	if DevEditor.available():                ## test builds only: any card into your hand
+		_place(DevEditor.dev_button("DEV: Card to hand", _open_hand_editor), DEV_RECT)
 	discard_view.clicked.connect(func(): DeckView.open(self))
 	energy_label.add_theme_font_size_override("font_size", 34)
 	energy_label.add_theme_color_override("font_color", Color("f2b233"))
@@ -638,7 +657,8 @@ func _our_box_moment(events: Array) -> void:
 			squad_view.react_helpers(e["helpers"], "SAVED!")   ## they made the difference
 		elif e["type"] == "penalty_kick" and e["result"] == "saved":
 			squad_view.react_penalty_helpers(pitch)
-		await get_tree().create_timer(SettingsState.t(BOX_RESULT_PAUSE)).timeout
+		var pause := BOX_RESULT_PAUSE + (SWARM_EXTRA_PAUSE if e["type"] == "swarmed" else 0.0)
+		await get_tree().create_timer(SettingsState.t(pause)).timeout
 
 func refresh_all() -> float:
 	hand.draw_from = draw_view.centre()
@@ -674,7 +694,7 @@ func refresh_all() -> float:
 		card_ui.show_chance(pitch.card_chance(card_ui.card))   ## Long Shot: boosted odds on the card
 		if pitch.boss_bans(card_ui.card):
 			card_ui.set_play_state("banned")       ## switched off by the boss effect, all match
-		elif not pitch.can_play_here(card_ui.card) or card_ui.card.energy_cost > pitch.energy:
+		elif not pitch.can_play_here(card_ui.card) or not pitch.can_afford(card_ui.card):
 			card_ui.set_play_state("blocked")      ## can't be played here, or not enough energy		
 		elif pitch.would_succeed(card_ui.card):
 			card_ui.set_play_state("through")      ## gets you through

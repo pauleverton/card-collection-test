@@ -5,10 +5,11 @@
 [resource]
 script = ExtResource("1_psgr8")
 display_name = "Retain+"
-description = "Energy +2 and draw 3 cards"
+description = "Energy +2 
+Draw 3 cards"
 card_type = "utility"
 tag = "retain"
-base_value = 1
+base_value = 0
 energy_cost = 0
 play_zones = 31
 draw_count = 3

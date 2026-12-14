@@ -6,10 +6,11 @@
 [resource]
 script = ExtResource("1_kbrn2")
 display_name = "Retain"
-description = "Energy +1 and draw 2 cards"
+description = "Energy +1
+Draw 2 cards"
 card_type = "utility"
 tag = "retain"
-base_value = 1
+base_value = 0
 energy_cost = 0
 upgrades_to = ExtResource("2_dlci1")
 play_zones = 31

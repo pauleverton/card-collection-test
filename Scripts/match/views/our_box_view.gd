@@ -35,6 +35,7 @@ var _next_note: Label
 var _plan: Label
 var _rows: VBoxContainer
 var _m: MatchRules = null           ## the match, kept from show_state() so preview() can redraw
+var _attack_drawn := -1             ## which of their attacks the drawing is showing
 var _hovered: ActionCard = null     ## the card under the mouse in your hand (null = none)
 var _lunge_hovered := false         ## the mouse is over the Lunge button
 var _row_for := {}                  ## card name (or LUNGE_KEY) -> its answer row
@@ -103,12 +104,12 @@ func _init() -> void:
 
 ## Redraw from the match. Hidden unless they have the ball in your box.
 func show_state(m: MatchRules) -> void:
-	var was_showing := visible
 	visible = m.in_our_box() and not m.match_over
 	_m = m
 	if not visible:
 		return
-	if not was_showing:
+	if m.attack_number != _attack_drawn:   ## a new attack (even straight after you won it back here)
+		_attack_drawn = m.attack_number
 		_drawing.new_attack(1.0)              ## a fresh attack: new positions every time
 		_drawing.show_pressure(2, false)     ## your defenders goal-side, close to their man
 		## (only at the start: moving them every refresh undid blocks and tackles)
@@ -137,7 +138,7 @@ func show_state(m: MatchRules) -> void:
 		return
 	var seen := []
 	for card in DeckState.hand:
-		if card.energy_cost > m.energy or not m.can_play_here(card):
+		if not m.can_afford(card) or not m.can_play_here(card):
 			continue
 		var key: String = card.display_name
 		if key in seen or card.tag in ["retain", "overlap"]:
@@ -227,6 +228,9 @@ func _answer_row(m: MatchRules, card: ActionCard, lunge: bool) -> PanelContainer
 		"lump_clear":
 			effect = "Clear it out"
 			then = "They keep the ball"
+		"swarm":
+			effect = "Win the ball"
+			then = "Your ball"
 		_:
 			effect = "—"
 
