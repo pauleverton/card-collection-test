@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://c1cblf22a0o0k"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_weigt"]
+
+[resource]
+script = ExtResource("1_weigt")
+display_name = "Square ball"
+description = "Select up to 2 cards to discard and draw that many back"
+card_type = "utility"
+tag = "retain"
+card_rarity = "uncommon"
+base_value = 0
+usable_when = "attacking"
+play_zones = 31
+swap_up_to = 2
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

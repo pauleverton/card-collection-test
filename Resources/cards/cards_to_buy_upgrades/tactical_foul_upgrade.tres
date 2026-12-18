@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://bd1itxabf4qdf"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_4liuc"]
+
+[resource]
+script = ExtResource("1_4liuc")
+display_name = "Tactical foul+"
+description = "Draw 2 defensive cards from the discard pile when you don't have possession"
+card_type = "utility"
+tag = "retain"
+card_rarity = "uncommon"
+base_value = 0
+usable_when = "defending"
+play_zones = 14
+discard_draw_count = 2
+discard_draw_type = "defending"
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

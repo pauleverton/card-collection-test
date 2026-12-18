@@ -119,6 +119,13 @@ static func describe(m: MatchRules, events: Array) -> String:
 				lines.append(boost_text(e))
 			"switch":
 				lines.append("Switch it up: a fresh hand of %d." % e["drew"])
+			"swap":
+				match int(e["swapped"]):
+					0: lines.append("%s: kept the hand." % e["card"])
+					1: lines.append("%s: swapped a card." % e["card"])
+					_: lines.append("%s: swapped %d cards." % [e["card"], e["swapped"]])
+			"went_back":
+				lines.append("%s: back to %s. Build-up 0 / %d." % [e["card"], e["zone"].to_lower(), m.target])
 			"drew_free":
 				lines.append("One-Two: %s comes back free." % e["card"])
 			"ability":
@@ -226,10 +233,17 @@ static func boost_text(e: Dictionary) -> String:
 		parts.append("+%d energy" % e["energy"])
 	elif e["boost"] > 0:
 		parts.append("energy already full")
+	var recalled: int = e.get("recalled", 0)
+	if recalled > 0:
+		var kind: String = e.get("recall_type", "any")
+		var what := "card" if kind == "any" else "%s card" % kind
+		parts.append("%s back from the discard pile" % ("a " + what if recalled == 1 else "%d %ss" % [recalled, what]))
 	if e["drew"] == 1:
 		parts.append("drew a card")
 	elif e["drew"] > 1:
 		parts.append("drew %d cards" % e["drew"])
+	if parts.is_empty():
+		parts.append("nothing to bring back")
 	return "%s: %s." % [e["card"], ", ".join(parts)]
 
 static func our_box_flash(e: Dictionary) -> Dictionary:

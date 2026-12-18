@@ -5,7 +5,7 @@
 
 [resource]
 script = ExtResource("1_fn2qj")
-display_name = "Tackle"
+display_name = "Tackle+"
 card_type = "defending"
 tag = "tackle"
 base_value = 60

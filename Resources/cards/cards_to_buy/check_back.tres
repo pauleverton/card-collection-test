@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://ckgod5go4k5s2"]
+
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_dsjgs"]
+
+[resource]
+script = ExtResource("1_dsjgs")
+display_name = "Check back"
+description = "Go back a zone but +5 energy and +3 cards"
+card_type = "utility"
+tag = "retain"
+card_rarity = "uncommon"
+base_value = 0
+energy_cost = 2
+play_zones = 30
+draw_count = 3
+energy_boost = 5
+goes_back_zones = 1
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_gphak")
-display_name = "Tackle"
+display_name = "Tackle++"
 card_type = "defending"
 tag = "tackle"
 base_value = 90

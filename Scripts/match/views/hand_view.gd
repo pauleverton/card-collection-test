@@ -5,6 +5,10 @@ signal card_played(card: ActionCard)
 signal card_hovered(card: ActionCard)
 ## A newly drawn card has just left the draw pile (the match screen counts the pile down).
 signal card_left_pile
+## Picking cards to swap (Square ball): how many are picked now. The match screen updates its button.
+signal pick_changed(count: int)
+## The swap card itself was clicked again while picking: the player has changed their mind.
+signal pick_cancelled
 
 const CARD_UI = preload("res://Scenes/action_card_view.tscn")
 const CARD_SIZE := Vector2(180, 250)
@@ -24,10 +28,18 @@ const SLIDE_TIME := 0.2        ## the cards left in the hand sliding into their 
 
 ## Centre of the draw pile on screen. The match screen sets this before calling refresh().
 var draw_from := Vector2.ZERO
+## Centre of the discard pile on screen: cards taken back from it (Tactical Foul) fly in from here.
+var recall_from := Vector2.ZERO
 ## The tile clicked last, so send_to_discard() knows which one to fly away.
 var _clicked: Control = null
 ## Newly drawn cards still sitting on the draw pile, waiting for their turn to fly in.
 var dealing := 0
+## Picking cards to swap (Square ball): the swap card's tile, the tiles picked so far, the most allowed.
+## While _pick_card is set, clicking a card picks or unpicks it instead of playing it.
+const PICK_LIFT := 40.0        ## a picked card sits this much higher than the rest
+var _pick_card: Control = null
+var _picked: Array = []
+var _pick_max := 0
 
 func _ready() -> void:
 	resized.connect(_layout)   ## re-arrange if the window size changes
@@ -53,12 +65,13 @@ func refresh() -> float:
 			free.erase(card)
 			ui.show_free()
 	_layout()
-	var new_count := DeckState.take_new_draws()
+	var recalled := DeckState.take_recalled()
+	var new_count := DeckState.take_new_draws() + recalled
 	## The old cards are the first ones in the hand (new ones go on the end). Only slide them if
 	## the numbers match: after a redeal every card is new, so they all fly in instead.
 	if old_places.size() == get_child_count() - new_count:
 		_slide_from(old_places)
-	return _deal_in(new_count)
+	return _deal_in(new_count, recalled)
 
 ## Start each of the first cards where it used to be, and slide it to its new place.
 func _slide_from(old_places: Array) -> void:
@@ -73,24 +86,91 @@ func _slide_from(old_places: Array) -> void:
 		tw.tween_property(ui, "rotation_degrees", new_rot, SettingsState.t(SLIDE_TIME))
 		
 func _on_card_clicked(card: ActionCard, ui: Control) -> void:
+	if _pick_card != null:
+		_toggle_pick(ui)
+		return
 	_clicked = ui
 	card_played.emit(card)
 
+# ---------- Picking cards to swap (Square ball) ----------
+
+## The swap card was clicked: it stays up, and every other card can be picked (up to `most`).
+func start_pick(card: ActionCard, most: int) -> void:
+	_pick_card = _clicked
+	_pick_max = most
+	_picked.clear()
+	if _pick_card == null:
+		for ui in get_children():
+			if ui.card == card:
+				_pick_card = ui
+				break
+	for ui in get_children():
+		ui.set_play_state("normal")        ## any card can be picked, playable or not
+	_pick_card.highlight(true)
+	_rest_at(_pick_card, -HOVER_LIFT)
+
+## Click a card: pick it (it lifts, gold edge) or unpick it. Clicking the swap card cancels.
+func _toggle_pick(ui: Control) -> void:
+	if ui == _pick_card:
+		pick_cancelled.emit()
+		return
+	if _picked.has(ui):
+		_picked.erase(ui)
+		ui.highlight(false)
+		_rest_at(ui, 0.0)
+	elif _picked.size() < _pick_max:
+		_picked.append(ui)
+		ui.highlight(true)
+		_rest_at(ui, -PICK_LIFT)
+	pick_changed.emit(_picked.size())
+
+## The cards picked so far (for MatchRules.play).
+func picked_cards() -> Array:
+	return _picked.map(func(ui): return ui.card)
+
+## Done picking (swapped or cancelled): everything back down. swapped = the picked cards are about
+## to be played, so the swap card becomes the clicked one and flies to the discard pile.
+func end_pick(swapped: bool) -> Array:
+	var tiles := _picked.duplicate()
+	for ui in get_children():
+		ui.highlight(false)
+		if not swapped or not tiles.has(ui):
+			_rest_at(ui, 0.0)
+	_clicked = _pick_card if swapped else null
+	_pick_card = null
+	_picked.clear()
+	return tiles
+
+## Raise (negative) or lower a tile from its place in the fan, and keep it there after hovering.
+func _rest_at(ui: Control, lift: float) -> void:
+	ui.set_meta("pick_lift", lift)
+	var tw := ui.create_tween()
+	tw.tween_property(ui, "position:y", ui.get_meta("rest_y") + lift, 0.1)
+
+## Fly a particular tile to the discard pile (a card Square ball swaps out).
+func send_tile_to_discard(ui: Control, target: Vector2) -> float:
+	_clicked = ui
+	return send_to_discard(target)
+
 ## New cards are always at the END of the hand, so the last `count` tiles are the new ones.
 ## (Two Short Passes are the same Resource, so we can't tell them apart any other way.)
-func _deal_in(count: int) -> float:
+## The first `recalled` of them came back from the discard pile (taken before any draw), so they
+## fly in from there and don't count down the draw pile.
+func _deal_in(count: int, recalled: int = 0) -> float:
 	var cards := get_children()
 	count = min(count, cards.size())
-	dealing = count
+	recalled = mini(recalled, count)
+	dealing = count - recalled
 	var total := 0.0
 	for i in count:
 		var ui: Control = cards[cards.size() - count + i]
+		var from_discard := i < recalled
 		var rest_pos := ui.position
 		var rest_rot := ui.rotation_degrees
 		var delay := SettingsState.t(DEAL_GAP) * i
 		var time := SettingsState.t(DEAL_TIME)
-		## Start small, on top of the draw pile.
-		ui.position = _pos_centred_on(draw_from, PILE_SCALE, self)
+		## Start small, on top of the draw pile (or the discard pile).
+		ui.position = _pos_centred_on(recall_from if from_discard else draw_from, PILE_SCALE, self)
 		ui.rotation_degrees = 0.0
 		ui.scale = Vector2.ONE * PILE_SCALE
 		ui.mouse_filter = Control.MOUSE_FILTER_IGNORE    ## no hover while it's flying
@@ -98,7 +178,8 @@ func _deal_in(count: int) -> float:
 		tw.tween_property(ui, "position", rest_pos, time).set_delay(delay)
 		tw.tween_property(ui, "rotation_degrees", rest_rot, time).set_delay(delay)
 		tw.tween_property(ui, "scale", Vector2.ONE, time).set_delay(delay)
-		tw.tween_callback(_left_pile).set_delay(delay)       ## as it sets off, the pile count drops
+		if not from_discard:
+			tw.tween_callback(_left_pile).set_delay(delay)   ## as it sets off, the pile count drops
 		tw.chain().tween_callback(ui.set_mouse_filter.bind(Control.MOUSE_FILTER_STOP))
 		total = delay + time
 	return total
@@ -193,6 +274,7 @@ func _layout(slide: bool = false) -> void:
 		ui.set_meta("rest_y", place.y)
 		ui.set_meta("rest_rotation",angle)
 		ui.set_meta("rest_z", i)
+		ui.set_meta("pick_lift", 0.0)
 
 ## Hovering lifts, straightens and enlarges a card, and brings it to the front.
 func _on_hover(ui: Control, hovering: bool) -> void:
@@ -208,6 +290,6 @@ func _on_hover(ui: Control, hovering: bool) -> void:
 		tween.tween_property(ui, "scale", Vector2.ONE * HOVER_SCALE, 0.1)
 	else:
 		ui.z_index = ui.get_meta("rest_z")
-		tween.tween_property(ui, "position:y", ui.get_meta("rest_y"), 0.1)
+		tween.tween_property(ui, "position:y", ui.get_meta("rest_y") + ui.get_meta("pick_lift", 0.0), 0.1)
 		tween.tween_property(ui, "rotation_degrees", ui.get_meta("rest_rotation"), 0.1)
 		tween.tween_property(ui, "scale", Vector2.ONE, 0.1)

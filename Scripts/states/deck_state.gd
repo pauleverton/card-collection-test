@@ -13,6 +13,8 @@ const MAX_HAND_SIZE := 10
 ## The match screen reads these with take_new_draws() / take_reshuffled(), which reset them.
 var drawn_since_shown := 0
 var reshuffled := false
+## Cards taken back from the discard pile since the hand was last shown (they fly in from there).
+var recalled_since_shown := 0
 ## Cards in your hand that cost 0 until you play them (drawn by One-Two). A card here once =
 ## one free play of it (with two copies in hand, whichever you play first is the free one).
 var free_cards: Array = []
@@ -24,6 +26,7 @@ func start_match(deck: Array) -> void:
 	discard_pile.clear()
 	free_cards.clear()
 	drawn_since_shown = 0
+	recalled_since_shown = 0
 	reshuffled = false
 
 func draw(count: int) -> void:
@@ -59,20 +62,51 @@ func draw_free() -> ActionCard:
 	free_cards.append(hand.back())
 	return hand.back()
 
+## These cards from your hand to the discard pile (Square ball's picks). Returns how many went.
+func discard_cards(cards: Array) -> int:
+	var gone := 0
+	for card in cards:
+		if hand.has(card):
+			hand.erase(card)
+			free_cards.erase(card)
+			discard_pile.append(card)
+			gone += 1
+	return gone
+
 ## The whole hand to the discard pile (Switch it up).
 func discard_hand() -> void:
 	discard_pile.append_array(hand)
 	hand.clear()
 	free_cards.clear()
 
-## Not used yet: kept for a planned "recall" card or player (last discarded card back to hand).
-func recall_last_discarded() -> ActionCard:
-	if discard_pile.is_empty():
-		push_warning("recall: discard pile is empty")
-		return null
-	var card = discard_pile.pop_back()
-	hand.append(card)
-	return card
+## Take up to `count` cards back from the discard pile into your hand, newest first (Tactical Foul).
+## card_type "any" = any card, otherwise only that type. `played` = the card doing it: it's just
+## gone onto the discard pile itself, so it's skipped (its newest copy only). Returns how many came back.
+func draw_from_discard(count: int, card_type: String, played: ActionCard = null) -> int:
+	var skip := discard_pile.rfind(played) if played != null else -1
+	var taken := 0
+	var i := discard_pile.size() - 1
+	while i >= 0 and taken < count and hand.size() < MAX_HAND_SIZE:
+		var card: ActionCard = discard_pile[i]
+		if i != skip and (card_type == "any" or card.card_type == card_type):
+			discard_pile.remove_at(i)     ## going newest first, so `skip` (higher up) is still right
+			hand.append(card)
+			taken += 1
+			recalled_since_shown += 1
+		i -= 1
+	return taken
+
+## How many cards in the discard pile could be taken back ("any" or one card type).
+func count_in_discard(card_type: String) -> int:
+	if card_type == "any":
+		return discard_pile.size()
+	return discard_pile.filter(func(c): return c.card_type == card_type).size()
+
+## How many cards came back from the discard pile since the hand was last shown, and reset it.
+func take_recalled() -> int:
+	var n := recalled_since_shown
+	recalled_since_shown = 0
+	return n
 
 ## How many new cards are waiting to be animated in, and reset the count.
 func take_new_draws() -> int:
@@ -92,4 +126,5 @@ func redeal(count: int) -> void:
 	hand.clear()
 	draw_pile.shuffle()
 	drawn_since_shown = 0
+	recalled_since_shown = 0
 	draw(count)

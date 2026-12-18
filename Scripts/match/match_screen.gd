@@ -30,6 +30,9 @@ var discard_view := PileView.new()
 var box_view := BoxView.new()
 var our_box_view := OurBoxView.new()   ## your box: they attack, you react
 var lunge_button := Button.new()       ## your box: throw a random card in (a desperate lunge)
+var swap_button := Button.new()        ## picking cards for Square ball: swap them (where Shoot goes)
+var cancel_pick_button := Button.new() ## ...or change your mind (where Lunge goes)
+var _picking: ActionCard = null        ## the swap card being played while you pick (null = not picking)
 const LUNGE_RECT := Rect2(1588, 796, 170, 110)   ## above the action button
 var scoreboard := ScoreboardView.new()
 var squad_view := SquadView.new()       ## the matchday squad, down the left
@@ -90,6 +93,10 @@ func _ready() -> void:
 	lunge_button.mouse_exited.connect(our_box_view.preview_lunge.bind(false))
 	let_through_button.pressed.connect(_on_let_through)
 	lunge_button.pressed.connect(_on_lunge)
+	swap_button.pressed.connect(_confirm_pick)
+	cancel_pick_button.pressed.connect(_cancel_pick)
+	hand.pick_changed.connect(_on_pick_changed)
+	hand.pick_cancelled.connect(_cancel_pick)
 	shoot_button.pressed.connect(_on_shoot)
 	continue_button.pressed.connect(_on_continue)	
 	squad_view.sub_pressed.connect(_open_subs)
@@ -134,18 +141,25 @@ func _refresh_and_wait() -> void:
 
 # ---------- Player actions ----------
 
-func play_card(card: ActionCard) -> void:
+## `picked` = the cards a swap card (Square ball) sends away: null until they've been picked.
+func play_card(card: ActionCard, picked: Variant = null) -> void:
 	if busy: return
+	if card.swap_up_to > 0 and picked == null and pitch.can_afford(card) and pitch.can_play_here(card):
+		_start_pick(card)        ## pick the cards first; Swap plays it (_confirm_pick)
+		return
 	var gamble := Commentary.gamble_text(pitch, card)   ## worked out BEFORE the card changes the risk
 	var was_in_our_box := pitch.in_our_box()
 	var pops := squad_view.boost_pops(pitch, card)    ## also BEFORE: the card may move the ball out of a boost's zone
-	var events := pitch.play(card)
+	var swapped: Array = hand.end_pick(true) if picked != null else []   ## the picked tiles
+	var events := pitch.play(card, picked if picked != null else [])
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
 		_say(Commentary.describe(pitch, events), false)
 		return
 	busy = true
 	var fly_time: float = hand.send_to_discard(discard_view.centre())
+	for tile in swapped:          ## Square ball: the cards you picked follow it to the discard pile
+		hand.send_tile_to_discard(tile, discard_view.centre())
 	get_tree().create_timer(fly_time).timeout.connect(_update_piles)
 	hand.modulate = Color(1, 1, 1, 0.4)    ## dim the hand while this play resolves
 	var delay := 0.0
@@ -267,7 +281,7 @@ func _opponent_name() -> String:
 ## Every action ends here, so the screen update and the full-time check happen in one place.
 func _after_action(events: Array) -> void:
 	busy = true
-	if events.any(func(e): return e["type"] in ["advance", "they_break"]) or _fell_short(events) \
+	if events.any(func(e): return e["type"] in ["advance", "they_break", "went_back"]) or _fell_short(events) \
 			or (pitch_strip.visible and events.any(func(e): return e["type"] in ["cleared", "lumped"])):
 		await _replay_build(events)
 	## The log in two parts: what you did, at the minute you did it; then whatever happened
@@ -289,6 +303,53 @@ func _after_action(events: Array) -> void:
 		await _blow_whistle()      ## a moment on the final score first
 		_show_full_time()          ## stays busy: nothing can be played after the whistle
 		return
+	busy = false
+
+# ---------- Picking cards to swap (Square ball) ----------
+
+## Square ball clicked: it stays up, you click up to its Swap Up To other cards, then Swap.
+## Busy meanwhile, so nothing else can be done; Cancel (or clicking it again) changes your mind.
+func _start_pick(card: ActionCard) -> void:
+	busy = true
+	_picking = card
+	hand.start_pick(card, card.swap_up_to)
+	shoot_button.visible = false
+	let_through_button.visible = false
+	lunge_button.visible = false
+	swap_button.visible = true
+	cancel_pick_button.visible = true
+	_on_pick_changed(0)
+	_say("%s: pick up to %d %s to swap." % [card.display_name, card.swap_up_to,
+			"card" if card.swap_up_to == 1 else "cards"], false)
+
+func _on_pick_changed(count: int) -> void:
+	match count:
+		0: swap_button.text = "KEEP
+YOUR HAND"
+		1: swap_button.text = "SWAP
+1 card"
+		_: swap_button.text = "SWAP
+%d cards" % count
+
+func _confirm_pick() -> void:
+	if _picking == null:
+		return
+	var card := _picking
+	var picked: Array = hand.picked_cards()
+	_close_pick()
+	play_card(card, picked)
+
+func _cancel_pick() -> void:
+	if _picking == null:
+		return
+	hand.end_pick(false)
+	_close_pick()
+	refresh_all()
+
+func _close_pick() -> void:
+	_picking = null
+	swap_button.visible = false
+	cancel_pick_button.visible = false
 	busy = false
 
 ## Test builds: put any card into your hand (DevEditor). Not mid-animation.
@@ -329,6 +390,12 @@ func _replay_build(events: Array) -> void:
 					await get_tree().create_timer(SettingsState.t(0.3)).timeout
 			"carry":
 				await _fill_bar(e["build"], e["target"])
+			"went_back":
+				## Check back: the ball goes back a zone and the build-up starts again from empty.
+				await get_tree().create_timer(SettingsState.t(0.15)).timeout
+				pitch_strip.show_ball_at(e["index"])
+				build_bar.value = 0
+				await get_tree().create_timer(SettingsState.t(0.3)).timeout
 			"press_changed":
 				build_bar.visible = true
 				_set_bar_colour(BUILD_COLOUR)
@@ -582,6 +649,14 @@ func _build_layout() -> void:
 	lunge_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lunge_button.visible = false
 	_place(lunge_button, LUNGE_RECT)
+	UiStyle.primary(swap_button)
+	UiStyle.secondary(cancel_pick_button)
+	cancel_pick_button.text = "Cancel"
+	for button in [swap_button, cancel_pick_button]:
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.visible = false
+	_place(swap_button, ACTION_RECT)
+	_place(cancel_pick_button, LUNGE_RECT)
 	hand.custom_minimum_size = Vector2.ZERO
 	_place(hand, HAND_RECT)
 
@@ -677,6 +752,7 @@ func _our_box_moment(events: Array) -> void:
 
 func refresh_all() -> float:
 	hand.draw_from = draw_view.centre()
+	hand.recall_from = discard_view.centre()
 	var deal_time: float = hand.refresh()
 	_update_piles()
 	pitch_strip.show_state(pitch)

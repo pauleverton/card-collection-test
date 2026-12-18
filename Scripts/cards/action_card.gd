@@ -33,6 +33,19 @@ extends Resource
 @export_enum("defence", "midfield", "attack", "goalkeeper") var needs_line: String = "defence"
 ## Which cards in your hand count: "same" = the same type as this card.
 @export var needs_card_type: String = "same"
+@export_group("From the discard pile")
+## Cards you take back from your discard pile when you play it, newest first (Tactical Foul: 2).
+## Like Draw Count: only while the ball hasn't changed hands. 0 = none.
+@export_range(0, 5) var discard_draw_count: int = 0
+## Which cards it takes back: "any", or only cards of this type (Tactical Foul+: defending).
+@export var discard_draw_type: String = "any"
+@export_group("Hand and ball")
+## Pick up to this many OTHER cards in your hand to discard, then draw that many (Square ball: 2).
+## You can pick none. Like Draw Count: only while the ball hasn't changed hands. 0 = no picking.
+@export_range(0, 5) var swap_up_to: int = 0
+## Takes the ball back this many zones, towards your own goal, with an empty build-up bar there
+## (Check back: 1). Only while you keep the ball; greyed out if there's no room to go back. 0 = none.
+@export_range(0, 2) var goes_back_zones: int = 0
 
 
 ## Turns tag and card_type into dropdowns built from CardTags, so there's only one list.
@@ -46,6 +59,9 @@ func _validate_property(property: Dictionary) -> void:
 	elif property.name == "needs_card_type":
 		property.hint = PROPERTY_HINT_ENUM
 		property.hint_string = ",".join(["same"] + CardTags.TYPES)
+	elif property.name == "discard_draw_type":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = ",".join(["any"] + CardTags.TYPES)
 
 func can_upgrade() -> bool:
 	return upgrades_to != null

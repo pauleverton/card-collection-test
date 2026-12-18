@@ -236,6 +236,12 @@ func can_play_here(card: ActionCard) -> bool:
 		return DeckState.hand.size() > 1  ## no point with nothing else in your hand to swap
 	if not needs_met(card):
 		return false     ## Swarm, Double up...: not enough players / cards with you
+	if _nothing_to_take_back(card):
+		return false     ## Tactical Foul with nothing (of its type) in the discard pile
+	if card.goes_back_zones > 0 and zone < card.goes_back_zones:
+		return false     ## Check back: no room to go back (you're in your own box)
+	if card.swap_up_to > 0 and card.tag == "retain" and DeckState.hand.size() <= 1:
+		return false     ## Square ball: nothing else in your hand to swap
 	if in_their_box() and TheirBoxRules.box_tag(card.tag) in ["pass", "dribble", "cross"]:
 		return energy - cost_of(card) >= TheirBoxRules.SHOT_COST   ## always keep enough to shoot
 	return true
@@ -259,7 +265,22 @@ func why_not_here(card: ActionCard) -> String:
 		return "%s needs %s on the pitch, or %s in your hand." % [card.display_name,
 				_how_many(card.needs_count, LINE_PLAYERS.get(card.needs_line, "player")),
 				_how_many(card.needs_count, "other %s card" % (card.card_type if card.needs_card_type == "same" else card.needs_card_type))]
+	if card.play_zones & (1 << zone) != 0 and card.goes_back_zones > 0 and zone < card.goes_back_zones:
+		return "%s: you're already back in your own box." % card.display_name
+	if card.play_zones & (1 << zone) != 0 and _nothing_to_take_back(card):
+		if card.discard_draw_type == "any":
+			return "%s: nothing in your discard pile to bring back." % card.display_name
+		return "%s: no %s cards in your discard pile to bring back." % [card.display_name, card.discard_draw_type]
 	return ""
+
+## A card whose ONLY job is taking cards back from the discard pile (a retain card with no Energy
+## Boost or Draw Count, like Tactical Foul), with nothing there to take back: no point playing it.
+func _nothing_to_take_back(card: ActionCard) -> bool:
+	if card.discard_draw_count <= 0 or card.tag != "retain":
+		return false
+	if card.energy_boost > 0 or card.draw_count > 0:
+		return false
+	return DeckState.count_in_discard(card.discard_draw_type) == 0
 
 ## "2 defenders", "1 other defending card".
 func _how_many(n: int, thing: String) -> String:
@@ -303,7 +324,8 @@ func _has_card_to_boost(overlap: ActionCard) -> bool:
 
 # ---------- Actions ----------
 
-func play(card: ActionCard) -> Array:
+## `picked`: the other cards in your hand a swap card (Square ball) sends to the discard pile.
+func play(card: ActionCard, picked: Array = []) -> Array:
 	var events := []
 	if match_over:
 		events.append({"type": "not_now"})
@@ -348,23 +370,48 @@ func play(card: ActionCard) -> Array:
 	else:
 		_defend_build_up(card, events)
 	if has_ball == had_ball and not match_over:
+		_swap(card, picked, events)
+		_go_back(card, events)
 		_energy_and_draws(card, events)
 	_check_out_of_energy(events)
 	ClockRules.tick_clock(self, events)
 	return events
 
-## Any card's Energy Boost and Draw Count, whatever its tag (Retain, Draw a foul, Dribble...).
-## Only while the ball hasn't changed hands: a new possession starts with fresh energy and its
-## own draw anyway. One-Two's Draw Count is its free card(s), drawn by its own rule instead.
+## Any card's Swap Up To (Square ball): the cards you picked go to the discard pile and you draw
+## as many. You can pick none. Never more than the card allows, never the card itself.
+func _swap(card: ActionCard, picked: Array, events: Array) -> void:
+	if card.swap_up_to <= 0:
+		return
+	var cards := picked.slice(0, card.swap_up_to)
+	var swapped := DeckState.discard_cards(cards)
+	DeckState.draw(swapped)
+	events.append({"type": "swap", "card": card.display_name, "swapped": swapped})
+
+## Any card's Goes Back Zones (Check back): the ball goes back towards your goal and the
+## build-up starts again from empty against that zone's press.
+func _go_back(card: ActionCard, events: Array) -> void:
+	if card.goes_back_zones <= 0 or not has_ball:
+		return
+	zone = maxi(zone - card.goes_back_zones, 0)
+	_flip_press()
+	events.append({"type": "went_back", "card": card.display_name, "zone": ZONE_NAMES[zone], "index": zone})
+
+## Any card's Energy Boost, Draw Count and Discard Draw Count, whatever its tag (Retain, Draw a
+## foul, Dribble, Tactical Foul...). Only while the ball hasn't changed hands: a new possession
+## starts with fresh energy and its own draw anyway. One-Two's Draw Count is its free card(s),
+## drawn by its own rule instead. Cards from the discard pile come first, before a draw could
+## shuffle the discard pile back into the draw pile.
 func _energy_and_draws(card: ActionCard, events: Array) -> void:
 	var draws := 0 if card.tag == "one_two" else card.draw_count
-	if card.energy_boost <= 0 and draws <= 0:
+	if card.energy_boost <= 0 and draws <= 0 and card.discard_draw_count <= 0:
 		return
 	var before := energy
 	energy = mini(energy + card.energy_boost, StackingRules.max_energy(self))   ## a boss can cap it
+	var recalled := DeckState.draw_from_discard(card.discard_draw_count, card.discard_draw_type, card)
 	DeckState.draw(draws)
 	events.append({"type": "boost", "card": card.display_name, "boost": card.energy_boost,
-			"energy": energy - before, "drew": draws})
+			"energy": energy - before, "drew": draws, "recalled": recalled,
+			"recall_type": card.discard_draw_type})
 
 # ---------- Substitutes ----------
 ## Normal time plus added time for subs. The whistle goes here (or after one last shot).
