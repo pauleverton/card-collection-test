@@ -2,6 +2,12 @@
 ## WARN = probably a slip worth a look, but the game still works.
 extends "res://tests/test_case.gd"
 
+## Warnings you've looked at and meant, so they don't show on every run. One card file + one kind
+## of warning each, with the reason. Keep it short: every entry is a warning you won't see again.
+const INTENDED := {
+	"starting_card_upgrades/double_up.tres upgrade tag": "Double up upgrades to Swarm, which has its own tag  (Confirmed 19 Dec)",
+}
+
 func test_every_card() -> void:
 	for path: String in all_card_paths():
 		var c := load(path) as ActionCard
@@ -41,7 +47,7 @@ func test_every_card() -> void:
 				warn("%s: its upgrade has the same name, so it looks unchanged" % c.display_name)
 			if up.card_type != c.card_type:
 				warn("%s is %s but its upgrade %s is %s" % [c.display_name, c.card_type, up.display_name, up.card_type])
-			if up.tag != c.tag:
+			if up.tag != c.tag and not INTENDED.has(where + " upgrade tag"):
 				warn("%s: its upgrade has a different tag (%s → %s)" % [c.display_name, c.tag, up.tag])
 
 ## A card in an upgrades folder that no card upgrades to can never be reached in a run.
