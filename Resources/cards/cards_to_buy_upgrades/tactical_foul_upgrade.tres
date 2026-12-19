@@ -1,6 +1,13 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://bd1itxabf4qdf"]
 
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_4liuc"]
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_u7chq"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_7dubt"]
+[ext_resource type="Script" uid="uid://u1givb8pvllb" path="res://Scripts/cards/effects/take_from_discard.gd" id="3_1kb82"]
+
+[sub_resource type="Resource" id="Resource_td1xp"]
+script = ExtResource("3_1kb82")
+card_type = "defending"
 
 [resource]
 script = ExtResource("1_4liuc")
@@ -12,6 +19,5 @@ card_rarity = "uncommon"
 base_value = 0
 usable_when = "defending"
 play_zones = 14
-discard_draw_count = 2
-discard_draw_type = "defending"
+effects = Array[ExtResource("2_7dubt")]([SubResource("Resource_td1xp")])
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

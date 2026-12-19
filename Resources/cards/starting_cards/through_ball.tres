@@ -1,14 +1,18 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://7opcd4nwqprc"]
 
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_2i6hb"]
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_y231i"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_ck632"]
+[ext_resource type="Resource" uid="uid://cdmbl2bpxoc4f" path="res://Resources/cards/starting_card_upgrades/though_ball_upgrade_1.tres" id="4_ck632"]
 
 [resource]
 script = ExtResource("1_y231i")
 display_name = "Through ball"
-card_type = "attacking"
+card_type = "move"
 tag = "long_ball"
 base_value = 50
 energy_cost = 2
+upgrades_to = ExtResource("4_ck632")
 usable_when = "attacking"
 play_zones = 14
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

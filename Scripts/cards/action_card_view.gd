@@ -18,6 +18,7 @@ const GOLD := Color("f2c14e")
 const THROUGH := Color("3fbf55")         ## outline: this card gets you through
 const THROUGH_WIDTH := 7         ## outline thickness at factor 1.0
 const THROUGH_GLOW := 18         ## how far the green glow spreads (px)
+const BOOSTED := Color("2e8b4e")  ## a number boosted right now (Lucky Charm odds, Gegenpress)
 const BLOCKED := Color(0.5, 0.5, 0.5)    ## greyed out (solid, so the pitch doesn't show through)
 const BANNED_TINT := Color(0.75, 0.45, 0.45)   ## switched off by the boss: dim and red
 const BANNED := Color("ff5a4a")                ## its outline
@@ -146,6 +147,20 @@ func show_chance(chance: float) -> void:
 	if chance > card.chance:
 		_value_label.add_theme_color_override("font_color", Color("2e8b4e"))
 
+## Gegenpress: while a boost is on, cards with a value show it boosted, in green (back to normal
+## when it ends). percent = MatchRules.possession_boost. Not on defending cards: the boost ends
+## when you lose the ball, so it never reaches them.
+func show_boost(percent: int) -> void:
+	if _value_label == null or card.base_value == 0 or card.usable_when == "defending":
+		return
+	if not has_meta("value_colour"):
+		set_meta("value_colour", _value_label.get_theme_color("font_color"))
+	if percent > 0:
+		_value_label.text = str(roundi(card.base_value * (1.0 + percent / 100.0)))
+		_value_label.add_theme_color_override("font_color", BOOSTED)
+	else:
+		_value_label.text = str(card.base_value)
+		_value_label.add_theme_color_override("font_color", get_meta("value_colour"))
 # ---------- Pieces ----------
 
 

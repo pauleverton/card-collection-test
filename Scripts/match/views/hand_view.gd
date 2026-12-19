@@ -25,6 +25,9 @@ const DEAL_TIME := 0.3         ## one card flying from the draw pile into the ha
 const DEAL_GAP := 0.1          ## gap between cards when several are drawn together
 const DISCARD_TIME := 0.3      ## a played card flying to the discard pile
 const SLIDE_TIME := 0.2        ## the cards left in the hand sliding into their new places
+## Sorting the hand by type, left to right, like moving up the pitch: keeper, defence,
+## move, attacking, skills, utility. An unknown type goes last.
+const TYPE_ORDER := ["goalkeeper", "defending", "move", "attacking", "skills", "utility"]
 
 ## Centre of the draw pile on screen. The match screen sets this before calling refresh().
 var draw_from := Vector2.ZERO
@@ -44,46 +47,88 @@ var _pick_max := 0
 func _ready() -> void:
 	resized.connect(_layout)   ## re-arrange if the window size changes
 
-## Rebuild the hand from DeckState. Newly drawn cards fly in from the draw pile.
+## Rebuild the hand from DeckState, SORTED for the eye (SettingsState.hand_sort: by type or by
+## cost). Only the screen is sorted: DeckState.hand keeps the order cards arrived in, which is
+## how we know which ones are new (they're on the end of it). Cards already in the hand slide
+## from where they were to their sorted place; new ones fly in from the draw pile (or the
+## discard pile: Tactical Foul, Keep ball) in the order they were dealt.
 ## Returns how long that takes, so the match screen can wait for it.
 func refresh() -> float:
 	_clicked = null
-	var old_places := []         ## where the cards already in the hand sit now: they slide from here
+	var old := []                ## [card, position, rotation] of each tile on screen now
 	for child in get_children():
-		old_places.append([child.position, child.rotation_degrees])
+		old.append([child.card, child.position, child.rotation_degrees])
 		remove_child(child)
 		child.queue_free()
+	var recalled := DeckState.take_recalled()
+	var new_count := mini(DeckState.take_new_draws() + recalled, DeckState.hand.size())
+	recalled = mini(recalled, new_count)
+	var first_new := DeckState.hand.size() - new_count   ## new cards: the end of DeckState.hand
 	var free := DeckState.free_cards.duplicate()   ## each free card marks one tile (copies: the first)
-	for card in DeckState.hand:
+	var entries := []
+	for i in DeckState.hand.size():
+		var card: ActionCard = DeckState.hand[i]
+		var is_free := free.has(card)
+		if is_free:
+			free.erase(card)
+		entries.append({"card": card, "i": i, "new": i >= first_new,
+				"from_discard": i >= first_new and i < first_new + recalled, "free": is_free})
+	entries.sort_custom(_sorts_before)
+	for e in entries:
 		var ui = CARD_UI.instantiate()
-		ui.setup(card, 1.0, true)            ## true: show where it can be played
+		ui.setup(e["card"], 1.0, true)       ## true: show where it can be played
 		ui.card_clicked.connect(_on_card_clicked.bind(ui))
 		ui.mouse_entered.connect(_on_hover.bind(ui, true))
 		ui.mouse_exited.connect(_on_hover.bind(ui, false))
 		add_child(ui)
-		if free.has(card):
-			free.erase(card)
+		if e["free"]:
 			ui.show_free()
+		e["ui"] = ui
 	_layout()
-	var recalled := DeckState.take_recalled()
-	var new_count := DeckState.take_new_draws() + recalled
-	## The old cards are the first ones in the hand (new ones go on the end). Only slide them if
-	## the numbers match: after a redeal every card is new, so they all fly in instead.
-	if old_places.size() == get_child_count() - new_count:
-		_slide_from(old_places)
-	return _deal_in(new_count, recalled)
+	## The old cards slide from where they were. Only if the numbers match: after a redeal every
+	## card is new, so they all fly in instead. Copies of a card are interchangeable.
+	if old.size() == DeckState.hand.size() - new_count:
+		var used := []
+		for e in entries:
+			if e["new"]:
+				continue
+			for k in old.size():
+				if not used.has(k) and old[k][0] == e["card"]:
+					used.append(k)
+					_slide_from(e["ui"], old[k][1], old[k][2])
+					break
+	var arriving := entries.filter(func(e): return e["new"])
+	arriving.sort_custom(func(a, b): return a["i"] < b["i"])    ## in the order they were dealt
+	return _deal_in(arriving)
 
-## Start each of the first cards where it used to be, and slide it to its new place.
-func _slide_from(old_places: Array) -> void:
-	for i in old_places.size():
-		var ui: Control = get_child(i)
-		var new_pos := ui.position
-		var new_rot := ui.rotation_degrees
-		ui.position = old_places[i][0]
-		ui.rotation_degrees = old_places[i][1]
-		var tw := ui.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(ui, "position", new_pos, SettingsState.t(SLIDE_TIME))
-		tw.tween_property(ui, "rotation_degrees", new_rot, SettingsState.t(SLIDE_TIME))
+## The order cards sit in your hand. By type: TYPE_ORDER, then A–Z. By cost: cheapest first
+## (a free card counts as 0), then A–Z. Copies keep the order they arrived in.
+func _sorts_before(a: Dictionary, b: Dictionary) -> bool:
+	var ka := _sort_key(a)
+	var kb := _sort_key(b)
+	if ka != kb:
+		return ka < kb
+	return a["i"] < b["i"]
+
+func _sort_key(e: Dictionary) -> String:
+	var card: ActionCard = e["card"]
+	var type := TYPE_ORDER.find(card.card_type)
+	if type < 0:
+		type = TYPE_ORDER.size()                     ## an unknown type goes last
+	var cost := 0 if e["free"] else card.energy_cost
+	if SettingsState.hand_sort == "cost":
+		return "%02d|%s|%02d" % [99 - cost, card.display_name.to_lower(), type]   ## 99 - cost: dearest first
+	return "%02d|%s|%02d" % [type, card.display_name.to_lower(), cost]
+
+## Start a tile where it used to be, and slide it to its new (sorted) place.
+func _slide_from(ui: Control, old_pos: Vector2, old_rot: float) -> void:
+	var new_pos := ui.position
+	var new_rot := ui.rotation_degrees
+	ui.position = old_pos
+	ui.rotation_degrees = old_rot
+	var tw := ui.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ui, "position", new_pos, SettingsState.t(SLIDE_TIME))
+	tw.tween_property(ui, "rotation_degrees", new_rot, SettingsState.t(SLIDE_TIME))
 		
 func _on_card_clicked(card: ActionCard, ui: Control) -> void:
 	if _pick_card != null:
@@ -152,22 +197,17 @@ func send_tile_to_discard(ui: Control, target: Vector2) -> float:
 	_clicked = ui
 	return send_to_discard(target)
 
-## New cards are always at the END of the hand, so the last `count` tiles are the new ones.
-## (Two Short Passes are the same Resource, so we can't tell them apart any other way.)
-## The first `recalled` of them came back from the discard pile (taken before any draw), so they
-## fly in from there and don't count down the draw pile.
-func _deal_in(count: int, recalled: int = 0) -> float:
-	var cards := get_children()
-	count = min(count, cards.size())
-	recalled = mini(recalled, count)
-	dealing = count - recalled
+## Fly the new tiles in, one after another: from the draw pile, or from the discard pile for
+## cards taken back from it (they don't count down the draw pile).
+func _deal_in(arriving: Array) -> float:
+	dealing = arriving.filter(func(e): return not e["from_discard"]).size()
 	var total := 0.0
-	for i in count:
-		var ui: Control = cards[cards.size() - count + i]
-		var from_discard := i < recalled
+	for k in arriving.size():
+		var ui: Control = arriving[k]["ui"]
+		var from_discard: bool = arriving[k]["from_discard"]
 		var rest_pos := ui.position
 		var rest_rot := ui.rotation_degrees
-		var delay := SettingsState.t(DEAL_GAP) * i
+		var delay := SettingsState.t(DEAL_GAP) * k
 		var time := SettingsState.t(DEAL_TIME)
 		## Start small, on top of the draw pile (or the discard pile).
 		ui.position = _pos_centred_on(recall_from if from_discard else draw_from, PILE_SCALE, self)

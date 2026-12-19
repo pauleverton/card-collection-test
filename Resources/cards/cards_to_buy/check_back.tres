@@ -1,6 +1,22 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://ckgod5go4k5s2"]
 
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_dsjgs"]
+[ext_resource type="Script" path="res://Scripts/cards/conditions/card_condition.gd" id="1_ie8jw"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/card_effect.gd" id="2_k53v0"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/gain_energy.gd" id="3_wifdd"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/draw_cards.gd" id="4_yeaeb"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/go_back.gd" id="5_plwst"]
+
+[sub_resource type="Resource" id="Resource_rir56"]
+script = ExtResource("3_wifdd")
+amount = 5
+
+[sub_resource type="Resource" id="Resource_22yjd"]
+script = ExtResource("4_yeaeb")
+count = 3
+
+[sub_resource type="Resource" id="Resource_agifl"]
+script = ExtResource("5_plwst")
 
 [resource]
 script = ExtResource("1_dsjgs")
@@ -11,8 +27,7 @@ tag = "retain"
 card_rarity = "uncommon"
 base_value = 0
 energy_cost = 2
+usable_when = "attacking"
 play_zones = 30
-draw_count = 3
-energy_boost = 5
-goes_back_zones = 1
+effects = Array[ExtResource("2_k53v0")]([SubResource("Resource_rir56"), SubResource("Resource_22yjd"), SubResource("Resource_agifl")])
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

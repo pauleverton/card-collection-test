@@ -1,11 +1,13 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://cdmbl2bpxoc4f"]
 
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_tvs7d"]
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_y6q3g"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_p6ewb"]
 
 [resource]
 script = ExtResource("1_y6q3g")
-display_name = "Through ball"
-card_type = "attacking"
+display_name = "Through ball+"
+card_type = "move"
 tag = "long_ball"
 base_value = 50
 usable_when = "attacking"

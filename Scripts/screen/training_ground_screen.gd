@@ -216,10 +216,11 @@ func _upgrade_diff(before: ActionCard, after: ActionCard) -> String:
 		lines.append("Value %d → %d" % [before.base_value, after.base_value])
 	if not is_equal_approx(before.chance, after.chance):
 		lines.append("Chance %d%% → %d%%" % [roundi(before.chance * 100), roundi(after.chance * 100)])
-	if before.draw_count != after.draw_count:
-		lines.append("Draws %d → %d" % [before.draw_count, after.draw_count])
-	if before.energy_boost != after.energy_boost:
-		lines.append("Energy boost %d → %d" % [before.energy_boost, after.energy_boost])
+	var had := before.effect_summary()          ## the effects: "Draws 1 → 2", "Energy boost 1 → 2"
+	var has := after.effect_summary()
+	for key in has.keys() + had.keys().filter(func(k): return not has.has(k)):
+		if had.get(key, 0) != has.get(key, 0):
+			lines.append("%s %s → %s" % [key, had.get(key, 0), has.get(key, 0)])
 	if lines.is_empty():
 		return after.description
 	return "\n".join(lines)

@@ -141,7 +141,7 @@ static func defend_in_box(m: MatchRules, card: ActionCard, events: Array) -> voi
 			m.quality = max(MIN_THEIR_CHANCE, m.quality - power)
 			## How many of your players go in: 1, plus the ones a "Needs players" card needs (Double up: 2).
 			events.append({"type": "blocked", "card": card.display_name, "quality": m.quality,
-					"players": 1 + card.needs_count})
+					"players": 1 + card.players_needed()})
 		"tackle":
 			box_challenge(m, card, tackle_chance(m, card), TACKLE_FOUL_SHARE, false, events)
 		"swarm":

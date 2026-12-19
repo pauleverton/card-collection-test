@@ -15,7 +15,7 @@ const CARD_FOLDERS := ["res://Resources/cards/starting_cards/", "res://Resources
 		"res://Resources/cards/starting_card_upgrades/", "res://Resources/cards/cards_to_buy_upgrades/",
 		"res://Resources/cards/2nd upgrades/"]
 const PANEL_RECT := Rect2(60, 40, 1800, 1000)
-const CARD_FACTOR := 0.5
+const CARD_FACTOR := 1
 const GREY := Color("9fb09f")
 const WHITE := Color("edefe9")
 const GOLD := Color("f2c14e")

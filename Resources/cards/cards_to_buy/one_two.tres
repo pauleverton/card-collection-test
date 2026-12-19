@@ -1,6 +1,13 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://dxbumiqg1vsp8"]
 
+[ext_resource type="Script" path="res://Scripts/cards/conditions/card_condition.gd" id="1_2cc7i"]
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_y11ah"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/card_effect.gd" id="2_r3kw3"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/draw_cards.gd" id="3_w22gc"]
+
+[sub_resource type="Resource" id="Resource_5atnb"]
+script = ExtResource("3_w22gc")
+free_until_played = true
 
 [resource]
 script = ExtResource("1_y11ah")
@@ -13,5 +20,5 @@ base_value = 50
 energy_cost = 3
 usable_when = "attacking"
 play_zones = 31
-draw_count = 1
+effects = Array[ExtResource("2_r3kw3")]([SubResource("Resource_5atnb")])
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

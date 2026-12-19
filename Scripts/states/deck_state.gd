@@ -96,6 +96,18 @@ func draw_from_discard(count: int, card_type: String, played: ActionCard = null)
 		i -= 1
 	return taken
 
+## The card just played comes straight back from the discard pile into your hand (Keep ball).
+## It goes in before any cards drawn during the same play, so the hand shows it flying in from
+## the discard pile (hand_view: the first new cards are the recalled ones).
+func return_played(card: ActionCard) -> bool:
+	var i := discard_pile.rfind(card)
+	if i < 0 or hand.size() >= MAX_HAND_SIZE:
+		return false
+	discard_pile.remove_at(i)
+	hand.insert(hand.size() - mini(drawn_since_shown, hand.size()), card)
+	recalled_since_shown += 1
+	return true
+
 ## How many cards in the discard pile could be taken back ("any" or one card type).
 func count_in_discard(card_type: String) -> int:
 	if card_type == "any":

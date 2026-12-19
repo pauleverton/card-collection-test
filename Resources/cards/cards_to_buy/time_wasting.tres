@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3]
+
+[ext_resource type="Script" path="res://Scripts/cards/conditions/card_condition.gd" id="1_d2qw8"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/card_effect.gd" id="2_1p3di"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/takes_longer.gd" id="3_gblcm"]
+[ext_resource type="Script" path="res://Scripts/cards/action_card.gd" id="4_bhcks"]
+
+[sub_resource type="Resource" id="Resource_8s6bi"]
+script = ExtResource("3_gblcm")
+
+[resource]
+script = ExtResource("4_bhcks")
+display_name = "Time wasting"
+description = "Takes twice as long"
+card_type = "utility"
+tag = "retain"
+card_rarity = "uncommon"
+base_value = 0
+usable_when = "attacking"
+play_zones = 31
+effects = Array[ExtResource("2_1p3di")]([SubResource("Resource_8s6bi")])

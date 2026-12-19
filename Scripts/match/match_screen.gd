@@ -39,6 +39,7 @@ var squad_view := SquadView.new()       ## the matchday squad, down the left
 var sub_panel := SubPanelView.new()     ## the bench, over the pitch, while making a sub
 var _sub_off: StaffCard = null          ## who's coming off (while the panel is open)
 var energy_label := Label.new()
+var _sort_buttons := {}               ## "type" / "cost" -> its Button in the Sort toggle
 var stage := Control.new()               ## holds the whole match screen, see _build_layout()
 var _action_minute := 0                  ## the minute on the clock when you last acted (for the commentary log)
 const BOX_SUSPENSE := 0.9      ## seconds on "Short pass... 30% risk" before the result
@@ -61,6 +62,7 @@ const HAND_RECT := Rect2(356, 770, 1208, 310)        ## centred under the pitch
 const DRAW_RECT := Rect2(32, 898, 110, 150)          ## bottom-left
 const DEV_RECT := Rect2(32, 126, 230, 44)            ## test builds: under the league and round
 const ENERGY_RECT := Rect2(162, 948, 170, 60)        ## next to the draw pile
+const SORT_RECT := Rect2(162, 1010, 170, 36)         ## under the energy: sort the hand by Type / Cost
 const DISCARD_RECT := Rect2(1778, 898, 110, 150)     ## bottom-right
 const ACTION_RECT := Rect2(1588, 918, 170, 110)      ## Shoot or Let them through (never both at once)
 const BUILD_COLOUR := Color("f2b233")                ## bar: your build-up
@@ -144,7 +146,7 @@ func _refresh_and_wait() -> void:
 ## `picked` = the cards a swap card (Square ball) sends away: null until they've been picked.
 func play_card(card: ActionCard, picked: Variant = null) -> void:
 	if busy: return
-	if card.swap_up_to > 0 and picked == null and pitch.can_afford(card) and pitch.can_play_here(card):
+	if card.swap_limit() > 0 and picked == null and pitch.can_afford(card) and pitch.can_play_here(card):
 		_start_pick(card)        ## pick the cards first; Swap plays it (_confirm_pick)
 		return
 	var gamble := Commentary.gamble_text(pitch, card)   ## worked out BEFORE the card changes the risk
@@ -305,6 +307,44 @@ func _after_action(events: Array) -> void:
 		return
 	busy = false
 
+# ---------- Sorting the hand ----------
+
+## "Sort  Type  Cost" under the energy: the chosen one in gold. Remembered (SettingsState).
+func _sort_toggle() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var label := Label.new()
+	label.text = "Sort"
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+	row.add_child(label)
+	for sort in SettingsState.HAND_SORTS:
+		var button := Button.new()
+		button.text = sort.capitalize()
+		button.flat = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 20)
+		button.pressed.connect(_set_hand_sort.bind(sort))
+		row.add_child(button)
+		_sort_buttons[sort] = button
+	_show_sort()
+	return row
+
+func _show_sort() -> void:
+	for sort in _sort_buttons:
+		var on: bool = sort == SettingsState.hand_sort
+		var colour := Color("f2b233") if on else Color(1, 1, 1, 0.45)     ## gold like the energy
+		for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_sort_buttons[sort].add_theme_color_override(state, colour if on or state == "font_color" else Color(1, 1, 1, 0.8))
+
+## Re-sort the hand: the cards slide to their new places. Not mid-animation or while picking.
+func _set_hand_sort(sort: String) -> void:
+	if busy or sort == SettingsState.hand_sort:
+		return
+	SettingsState.set_hand_sort(sort)
+	_show_sort()
+	refresh_all()
+
 # ---------- Picking cards to swap (Square ball) ----------
 
 ## Square ball clicked: it stays up, you click up to its Swap Up To other cards, then Swap.
@@ -312,15 +352,15 @@ func _after_action(events: Array) -> void:
 func _start_pick(card: ActionCard) -> void:
 	busy = true
 	_picking = card
-	hand.start_pick(card, card.swap_up_to)
+	hand.start_pick(card, card.swap_limit())
 	shoot_button.visible = false
 	let_through_button.visible = false
 	lunge_button.visible = false
 	swap_button.visible = true
 	cancel_pick_button.visible = true
 	_on_pick_changed(0)
-	_say("%s: pick up to %d %s to swap." % [card.display_name, card.swap_up_to,
-			"card" if card.swap_up_to == 1 else "cards"], false)
+	_say("%s: pick up to %d %s to swap." % [card.display_name, card.swap_limit(),
+			"card" if card.swap_limit() == 1 else "cards"], false)
 
 func _on_pick_changed(count: int) -> void:
 	match count:
@@ -638,6 +678,7 @@ func _build_layout() -> void:
 	energy_label.add_theme_font_size_override("font_size", 34)
 	energy_label.add_theme_color_override("font_color", Color("f2b233"))
 	_place(energy_label, ENERGY_RECT)
+	_place(_sort_toggle(), SORT_RECT)
 	shoot_button.text = "SHOOT\n1 energy"
 	UiStyle.primary(shoot_button)
 	UiStyle.secondary(let_through_button)
@@ -783,6 +824,7 @@ func refresh_all() -> float:
 	lunge_button.text = "LUNGE\n1 energy"     ## like SHOOT: the odds are on its row in the panel
 	for card_ui in hand.get_children():
 		card_ui.show_chance(pitch.card_chance(card_ui.card))   ## Long Shot: boosted odds on the card
+		card_ui.show_boost(pitch.possession_boost)            ## Gegenpress: boosted values on the cards
 		if pitch.boss_bans(card_ui.card):
 			card_ui.set_play_state("banned")       ## switched off by the boss effect, all match
 		elif not pitch.can_play_here(card_ui.card) or not pitch.can_afford(card_ui.card):

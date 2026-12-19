@@ -1,6 +1,18 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://sj2aojypd77u"]
 
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_pcd1o"]
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_psgr8"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_dplu5"]
+[ext_resource type="Script" uid="uid://uuqb0hvmyqhx" path="res://Scripts/cards/effects/gain_energy.gd" id="3_ysbxi"]
+[ext_resource type="Script" uid="uid://in36yppnhhvc" path="res://Scripts/cards/effects/draw_cards.gd" id="4_5h1m0"]
+
+[sub_resource type="Resource" id="Resource_sal0e"]
+script = ExtResource("3_ysbxi")
+amount = 2
+
+[sub_resource type="Resource" id="Resource_0xf5j"]
+script = ExtResource("4_5h1m0")
+count = 3
 
 [resource]
 script = ExtResource("1_psgr8")
@@ -12,6 +24,5 @@ tag = "retain"
 base_value = 0
 energy_cost = 0
 play_zones = 31
-draw_count = 3
-energy_boost = 2
+effects = Array[ExtResource("2_dplu5")]([SubResource("Resource_sal0e"), SubResource("Resource_0xf5j")])
 metadata/_custom_type_script = "uid://c7aob23hi7te0"

@@ -67,6 +67,12 @@ var our_keeper_pile: Array = []
 var minute := 0
 var _was_active: Array = []   ## staff whose ability was on after the last action
 var _extra_minutes := 0   ## time used up during an action (e.g. Kitchen Sink run-through)
+## Until you lose the ball (both reset in _start_their_possession):
+var possession_boost := 0   ## % added to all your cards' values (Gegenpress)
+var keep_left := 0          ## cards of keep_type that still come back to your hand (Keep ball)
+var keep_type := ""
+## True from the moment they win the ball off you until your first move (Gegenpress can be played).
+var just_lost_ball := false
 var match_over := false
 var stoppage := false       ## true = stoppage time: shots only (see ClockRules.STOPPAGE_MAX)
 var subs_made := 0          ## substitutions made this match
@@ -81,6 +87,9 @@ var dropped: Array = []      ## players a boss dropped at kick-off (Stoke); the 
 
 func start() -> void:
 	zone = 2
+	possession_boost = 0
+	keep_left = 0
+	just_lost_ball = false
 	goals = 0
 	conceded = 0
 	has_ball = true
@@ -198,7 +207,8 @@ func power_of(card: ActionCard) -> int:
 	var flat := (card.base_value + StackingRules.card_bonus(self, card)) * triggers + next_bonus
 	var mult := pow(StackingRules.card_multiplier(self, card), triggers)
 	for e in StackingRules.active_effects(self):
-		mult *= e.power_multiplier(self, card)      ## e.g. Gegenpress
+		mult *= e.power_multiplier(self, card)      ## e.g. Gegenpress United's boss effect
+	mult *= 1.0 + possession_boost / 100.0          ## Gegenpress the card, until you lose the ball
 	return roundi(flat * mult)
 
 ## Can this card be played in the current possession?
@@ -234,58 +244,45 @@ func can_play_here(card: ActionCard) -> bool:
 		return _has_card_to_boost(card)   ## no point (and you'd lose the ball) with nothing to boost
 	if card.tag == "switch":
 		return DeckState.hand.size() > 1  ## no point with nothing else in your hand to swap
-	if not needs_met(card):
-		return false     ## Swarm, Double up...: not enough players / cards with you
-	if _nothing_to_take_back(card):
-		return false     ## Tactical Foul with nothing (of its type) in the discard pile
-	if card.goes_back_zones > 0 and zone < card.goes_back_zones:
-		return false     ## Check back: no room to go back (you're in your own box)
-	if card.swap_up_to > 0 and card.tag == "retain" and DeckState.hand.size() <= 1:
-		return false     ## Square ball: nothing else in your hand to swap
+	if not conditions_met(card):
+		return false     ## Swarm, Double up, Gegenpress...: its conditions aren't met
+	if card.effects.any(func(e): return e != null and e.blocker(self, card) != ""):
+		return false     ## e.g. Check back in your own box
+	if _pointless(card):
+		return false     ## e.g. Tactical Foul with nothing in the discard pile
 	if in_their_box() and TheirBoxRules.box_tag(card.tag) in ["pass", "dribble", "cross"]:
 		return energy - cost_of(card) >= TheirBoxRules.SHOT_COST   ## always keep enough to shoot
 	return true
 	
-## A card's "Needs players" setting: enough players from its line on the pitch (the boss's victims
-## and the bench don't count), OR enough OTHER cards of its type in your hand. 0 = no condition.
-func needs_met(card: ActionCard) -> bool:
-	if card.needs_count <= 0:
-		return true
-	var type := card.card_type if card.needs_card_type == "same" else card.needs_card_type
-	var cards := DeckState.hand.filter(func(c): return c.card_type == type).size()
-	if card.card_type == type and DeckState.hand.has(card):
-		cards -= 1                                    ## the card itself doesn't count
-	var players := RunState.active_players().filter(func(p): return p.line() == card.needs_line).size()
-	return cards >= card.needs_count or players >= card.needs_count
+## All the card's conditions (NeedsPlayers, JustLostBall...) are met.
+func conditions_met(card: ActionCard) -> bool:
+	return card.conditions.all(func(c): return c == null or c.met(self, card))
 
 ## Why a card can't be played here, when it's worth saying ("" = just "can't be played here").
 ## Today: a "Needs players" card without the players or cards it needs.
 func why_not_here(card: ActionCard) -> String:
-	if card.play_zones & (1 << zone) != 0 and _does_something_here(card) and not needs_met(card):
-		return "%s needs %s on the pitch, or %s in your hand." % [card.display_name,
-				_how_many(card.needs_count, LINE_PLAYERS.get(card.needs_line, "player")),
-				_how_many(card.needs_count, "other %s card" % (card.card_type if card.needs_card_type == "same" else card.needs_card_type))]
-	if card.play_zones & (1 << zone) != 0 and card.goes_back_zones > 0 and zone < card.goes_back_zones:
-		return "%s: you're already back in your own box." % card.display_name
-	if card.play_zones & (1 << zone) != 0 and _nothing_to_take_back(card):
-		if card.discard_draw_type == "any":
-			return "%s: nothing in your discard pile to bring back." % card.display_name
-		return "%s: no %s cards in your discard pile to bring back." % [card.display_name, card.discard_draw_type]
+	if card.play_zones & (1 << zone) == 0:
+		return ""
+	if _does_something_here(card):
+		for c in card.conditions:
+			if c != null and not c.met(self, card):
+				return c.why(self, card)
+	for e in card.effects:
+		if e != null and e.blocker(self, card) != "":
+			return e.blocker(self, card)
+	if _pointless(card):
+		for e in card.effects:
+			if e != null and e.why_pointless(self, card) != "":
+				return e.why_pointless(self, card)
 	return ""
 
-## A card whose ONLY job is taking cards back from the discard pile (a retain card with no Energy
-## Boost or Draw Count, like Tactical Foul), with nothing there to take back: no point playing it.
-func _nothing_to_take_back(card: ActionCard) -> bool:
-	if card.discard_draw_count <= 0 or card.tag != "retain":
+## A retain card is ONLY its effects: greyed out when every one of them would do nothing right
+## now (Tactical Foul with an empty discard pile, Square ball as your only card).
+func _pointless(card: ActionCard) -> bool:
+	if card.tag != "retain" or card.effects.is_empty():
 		return false
-	if card.energy_boost > 0 or card.draw_count > 0:
-		return false
-	return DeckState.count_in_discard(card.discard_draw_type) == 0
+	return card.effects.all(func(e): return e == null or e.pointless(self, card))
 
-## "2 defenders", "1 other defending card".
-func _how_many(n: int, thing: String) -> String:
-	return "%d %s%s" % [n, thing, "" if n == 1 else "s"]
-	
 ## Do the rules have something for this card to do right here? This mirrors play(): each
 ## situation only knows certain tags. A card ticked for a zone where its tag does nothing would
 ## otherwise cost energy and say "does nothing here" (or count as a lunge in your box).
@@ -345,6 +342,7 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 	energy -= cost_of(card)
 	DeckState.play(card)   ## the card leaves your hand as soon as it's played (and stops being free)
 	var had_ball := has_ball
+	just_lost_ball = false     ## you've made your move: too late to win it straight back
 	if card.tag == "overlap":
 		next_bonus += card.base_value
 		events.append({"type": "bonus", "next_bonus": next_bonus})
@@ -361,57 +359,50 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 		_lump_clear(card, events)
 	elif in_their_box():
 		TheirBoxRules.play_in_box(self, card, events)
-		if card.tag == "one_two" and in_their_box() and not penalty:
-			_one_two_return(card, events)   ## lost it or fouled: the ball never came back
 	elif has_ball:
 		_play_in_build_up(card, events)
 	elif in_our_box():
 		YourBoxRules.defend_in_box(self, card, events)
 	else:
 		_defend_build_up(card, events)
-	if has_ball == had_ball and not match_over:
-		_swap(card, picked, events)
-		_go_back(card, events)
-		_energy_and_draws(card, events)
+	_run_effects(card, {"picked": picked, "had_ball": had_ball}, events)
 	_check_out_of_energy(events)
 	ClockRules.tick_clock(self, events)
 	return events
 
-## Any card's Swap Up To (Square ball): the cards you picked go to the discard pile and you draw
-## as many. You can pick none. Never more than the card allows, never the card itself.
-func _swap(card: ActionCard, picked: Array, events: Array) -> void:
-	if card.swap_up_to <= 0:
-		return
-	var cards := picked.slice(0, card.swap_up_to)
-	var swapped := DeckState.discard_cards(cards)
-	DeckState.draw(swapped)
-	events.append({"type": "swap", "card": card.display_name, "swapped": swapped})
+## The card's effects (Scripts/cards/effects/), each at its own place in the play (CardEffect.order).
+## While you keep the ball: swap, go back, Keep ball's return, energy, discard pile, draws, then
+## ONE commentary line for the energy and draws. Then, whoever has the ball: win it, boosts that
+## last until you lose it, time.
+func _run_effects(card: ActionCard, play: Dictionary, events: Array) -> void:
+	var list: Array = card.effects.filter(func(e): return e != null)
+	list.sort_custom(func(a, b): return a.order() < b.order())
+	if has_ball == play["had_ball"] and not match_over:
+		var returned := false
+		for e in list:
+			if e.stage() != CardEffect.Stage.SAME_POSSESSION:
+				continue
+			if e.order() >= 30 and not returned:
+				_keep_ball_return(card, events)
+				returned = true
+			e.apply(self, card, play, events)
+		if not returned:
+			_keep_ball_return(card, events)
+		if play.get("boost_event", false):
+			events.append({"type": "boost", "card": card.display_name, "boost": play.get("boost", 0),
+					"energy": play.get("energy", 0), "drew": play.get("drew", 0),
+					"recalled": play.get("recalled", 0), "recall_type": play.get("recall_type", "any")})
+	for e in list:
+		if e.stage() == CardEffect.Stage.AFTER:
+			e.apply(self, card, play, events)
 
-## Any card's Goes Back Zones (Check back): the ball goes back towards your goal and the
-## build-up starts again from empty against that zone's press.
-func _go_back(card: ActionCard, events: Array) -> void:
-	if card.goes_back_zones <= 0 or not has_ball:
+## Keep ball is on: a card of its type comes straight back to your hand (while you keep the ball).
+func _keep_ball_return(card: ActionCard, events: Array) -> void:
+	if keep_left <= 0 or card.card_type != keep_type or not has_ball:
 		return
-	zone = maxi(zone - card.goes_back_zones, 0)
-	_flip_press()
-	events.append({"type": "went_back", "card": card.display_name, "zone": ZONE_NAMES[zone], "index": zone})
-
-## Any card's Energy Boost, Draw Count and Discard Draw Count, whatever its tag (Retain, Draw a
-## foul, Dribble, Tactical Foul...). Only while the ball hasn't changed hands: a new possession
-## starts with fresh energy and its own draw anyway. One-Two's Draw Count is its free card(s),
-## drawn by its own rule instead. Cards from the discard pile come first, before a draw could
-## shuffle the discard pile back into the draw pile.
-func _energy_and_draws(card: ActionCard, events: Array) -> void:
-	var draws := 0 if card.tag == "one_two" else card.draw_count
-	if card.energy_boost <= 0 and draws <= 0 and card.discard_draw_count <= 0:
-		return
-	var before := energy
-	energy = mini(energy + card.energy_boost, StackingRules.max_energy(self))   ## a boss can cap it
-	var recalled := DeckState.draw_from_discard(card.discard_draw_count, card.discard_draw_type, card)
-	DeckState.draw(draws)
-	events.append({"type": "boost", "card": card.display_name, "boost": card.energy_boost,
-			"energy": energy - before, "drew": draws, "recalled": recalled,
-			"recall_type": card.discard_draw_type})
+	if DeckState.return_played(card):
+		keep_left -= 1
+		events.append({"type": "kept", "card": card.display_name, "left": keep_left})
 
 # ---------- Substitutes ----------
 ## Normal time plus added time for subs. The whistle goes here (or after one last shot).
@@ -476,6 +467,7 @@ func lunge() -> Array:
 		return events
 	var card: ActionCard = DeckState.hand.filter(func(c): return is_lunge(c)).pick_random()
 	energy -= YourBoxRules.LUNGE_COST
+	just_lost_ball = false     ## a lunge is your move
 	DeckState.play(card)
 	events.append({"type": "lunge", "card": card})
 	YourBoxRules.box_challenge(self, card, lunge_chance(), YourBoxRules.LUNGE_FOUL_SHARE, true, events)
@@ -531,7 +523,8 @@ func let_them_through() -> Array:
 	if has_ball:
 		events.append({"type": "not_now"})
 		return events
-	elif zone == 0:
+	just_lost_ball = false     ## you let them go: too late to press
+	if zone == 0:
 		YourBoxRules.their_move(self, events)
 	else:
 		_they_advance(events)
@@ -544,9 +537,7 @@ func let_them_through() -> Array:
 func _play_in_build_up(card: ActionCard, events: Array) -> void:
 	match card.tag:
 		"pass", "dribble", "long_ball", "nutmeg", "one_two":
-			_attempt_move(card, events)
-			if card.tag == "one_two" and has_ball:
-				_one_two_return(card, events)
+			_attempt_move(card, events)     ## One-Two's free card: its DrawCards effect
 		"long_shot":
 			_long_shot(card, events)
 		"cruyff_turn", "eye_of_the_needle":
@@ -561,13 +552,6 @@ func _attempt_move(card: ActionCard, events: Array) -> void:
 	events.append({"type": "build", "card": card.display_name, "power": power,
 			"build": build, "target": target, "helpers": StackingRules.card_helpers(self, card)})
 	_break_through(events)
-
-## One-Two: the ball comes back. Draw its Draw Count of cards, each costing 0 until you play it.
-func _one_two_return(card: ActionCard, events: Array) -> void:
-	for i in card.draw_count:
-		var drawn := DeckState.draw_free()
-		if drawn != null:
-			events.append({"type": "drew_free", "card": drawn.display_name})
 
 ## Cruyff Turn, Eye of the Needle: straight into the next zone, whatever the bar says. Nothing
 ## carries over: the next zone's bar starts empty (into their box: a chance of 0). An Overlap
@@ -643,6 +627,7 @@ func _score_goal(events: Array) -> void:
 	events.append_array(StackingRules.coins_for_goal(self))
 	zone = 2
 	_start_their_possession(events)
+	just_lost_ball = false     ## their kick-off: you didn't lose it
 
 # ---------- Them attacking ----------
 
@@ -752,6 +737,7 @@ func _clear_it(events: Array) -> void:
 	zone += 1
 	events.append({"type": "cleared", "zone": ZONE_NAMES[zone], "index": zone})
 	_start_their_possession(events)
+	just_lost_ball = false     ## cleared to them: you didn't lose it, so no Gegenpress
 
 ## Everything that happens when the ball changes hands lives in these two functions.
 func _start_our_possession(events: Array) -> void:
@@ -769,6 +755,9 @@ func _start_our_possession(events: Array) -> void:
 
 func _start_their_possession(events: Array = []) -> void:
 	has_ball = false
+	possession_boost = 0       ## Gegenpress and Keep ball end when you lose the ball
+	keep_left = 0
+	just_lost_ball = true      ## ...and Gegenpress can win it straight back (not after a kick-off)
 	energy = StackingRules.fresh_energy(self)
 	next_bonus = 0
 	DeckState.draw(POSSESSION_DRAW)

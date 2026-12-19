@@ -124,6 +124,16 @@ static func describe(m: MatchRules, events: Array) -> String:
 					0: lines.append("%s: kept the hand." % e["card"])
 					1: lines.append("%s: swapped a card." % e["card"])
 					_: lines.append("%s: swapped %d cards." % [e["card"], e["swapped"]])
+			"pressed":
+				lines.append("%s! Won it straight back." % e["card"])
+			"boost_until_lost":
+				lines.append("%s: your cards +%d%% until you lose the ball." % [e["card"], e["percent"]])
+			"keep_ball":
+				lines.append("%s: your next %d %s cards come back to your hand." % [e["card"], e["left"], e["kind"]])
+			"kept":
+				lines.append("%s comes back to your hand (%d left)." % [e["card"], e["left"]])
+			"time_wasted":
+				lines.append("%s: +%d minutes off the clock." % [e["card"], e["minutes"]])
 			"went_back":
 				lines.append("%s: back to %s. Build-up 0 / %d." % [e["card"], e["zone"].to_lower(), m.target])
 			"drew_free":
@@ -256,6 +266,8 @@ static func our_box_flash(e: Dictionary) -> Dictionary:
 			return {"text": "WON IT!", "colour": GOOD_FLASH, "kind": "won", "tag": ""}
 		"swarmed":
 			return {"text": "SWARMED!", "colour": GOOD_FLASH, "kind": "swarm", "tag": ""}
+		"pressed":
+			return {"text": "WON IT BACK!", "colour": GOOD_FLASH, "kind": "won", "tag": ""}
 		"cleared":
 			return {"text": "CLEARED!", "colour": GOOD_FLASH, "kind": "cleared", "tag": ""}
 		"lumped":
