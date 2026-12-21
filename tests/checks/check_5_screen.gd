@@ -145,3 +145,56 @@ func test_gegenpress_numbers() -> void:
 		if t.card == tk:
 			ok(t._value_label.text == str(tk.base_value), "defending card doesn't (%s)" % t._value_label.text)
 	await _close()
+
+## Your box: Intercept and Last ditch tackle get an answer row ("Win the ball"), and playing
+## Last ditch tackle takes its cards out of the hand on screen.
+func test_ball_winners_in_your_box() -> void:
+	var ic := card("cards_to_buy/intercept")
+	var ld := card("cards_to_buy/last_ditch_tackle")
+	var throw := ld.effect(ThrowAwayCards) as ThrowAwayCards
+	var sp := card("starting_cards/short_pass")
+	var bl := card("starting_cards/block")
+	var hand := [ic, ld, bl]
+	for i in throw.count:
+		hand.append(sp)
+	await _open(0, false, hand, [sp, sp, sp, sp])
+	YourBoxRules.set_their_chance(m)
+	m.they_just_arrived = true
+	await screen.refresh_all()
+	var rows: Dictionary = screen.our_box_view._row_for
+	ok(rows.has(ic.display_name), "Intercept has a row in your box")
+	ok(rows.has(ld.display_name), "Last ditch tackle has a row in your box")
+	_click(ld)
+	await get_tree().process_frame
+	ok(_shown().count(sp.display_name) == 0, "the thrown cards leave the hand straight away (%s)" % ", ".join(_shown()))
+	await _wait(0.5)
+	ok(m.has_ball, "Last ditch tackle won the ball")
+	ok(_shown().count(sp.display_name) == 2, "the thrown cards left the hand, 2 new ones drawn (%s)" % ", ".join(_shown()))
+	await _close()
+
+## Several cards leaving the hand at once (Last ditch tackle) fly straight from where they were
+## to the discard pile. They used to jump up the screen first: a slide still running in the hand
+## kept moving them after they'd left it. Needs real animation time to show, so it's slowed here.
+func test_thrown_cards_fly_without_jumping() -> void:
+	var ld := card("cards_to_buy/last_ditch_tackle")
+	var sp := card("starting_cards/short_pass")
+	var cr := card("starting_cards/cross")
+	var sh := card("starting_cards/shoot")
+	var bl := card("starting_cards/block")
+	await _open(0, false, [ld, bl, sp, sh, cr], [sp, sp, sp, sp])
+	YourBoxRules.set_their_chance(m)
+	await screen.refresh_all()
+	var start := {}
+	for t in _tiles():
+		start[t.card.display_name] = t.global_position.y
+	SettingsState.anim_time = 1.0
+	_click(ld)
+	await _wait(0.12)
+	var worst := 0.0
+	for t in screen.hand.get_parent().get_children():
+		if t.get("card") is ActionCard and start.has(t.card.display_name):
+			worst = maxf(worst, start[t.card.display_name] - t.global_position.y)
+	ok(worst < 30.0, "no card jumps up on its way to the discard pile (worst %d px up)" % worst)
+	SettingsState.anim_time = 0.0
+	await _wait(1.5)
+	await _close()

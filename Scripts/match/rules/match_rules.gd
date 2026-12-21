@@ -73,6 +73,8 @@ var keep_left := 0          ## cards of keep_type that still come back to your h
 var keep_type := ""
 ## True from the moment they win the ball off you until your first move (Gegenpress can be played).
 var just_lost_ball := false
+## True from the moment they move into a new zone until your first move there (Intercept).
+var they_just_arrived := false
 var match_over := false
 var stoppage := false       ## true = stoppage time: shots only (see ClockRules.STOPPAGE_MAX)
 var subs_made := 0          ## substitutions made this match
@@ -90,6 +92,7 @@ func start() -> void:
 	possession_boost = 0
 	keep_left = 0
 	just_lost_ball = false
+	they_just_arrived = false
 	goals = 0
 	conceded = 0
 	has_ball = true
@@ -271,6 +274,8 @@ func why_not_here(card: ActionCard) -> String:
 		if e != null and e.blocker(self, card) != "":
 			return e.blocker(self, card)
 	if _pointless(card):
+		if has_ball and _only_helps_with_next(card):
+			return "%s: nothing you could play after it, so you keep it." % card.display_name
 		for e in card.effects:
 			if e != null and e.why_pointless(self, card) != "":
 				return e.why_pointless(self, card)
@@ -281,7 +286,37 @@ func why_not_here(card: ActionCard) -> String:
 func _pointless(card: ActionCard) -> bool:
 	if card.tag != "retain" or card.effects.is_empty():
 		return false
+	if has_ball and _only_helps_with_next(card) and _nothing_to_follow(card):
+		return true      ## Keep ball, Draw a foul as your last card: keep it, don't waste it
 	return card.effects.all(func(e): return e == null or e.pointless(self, card))
+
+## A retain card whose effects ALL only help if you play another card after it (Keep ball, Draw
+## a foul). Retain, Check back, Time wasting... do something on their own (draws, time).
+func _only_helps_with_next(card: ActionCard) -> bool:
+	return card.tag == "retain" and not card.effects.is_empty() \
+			and card.effects.all(func(e): return e == null or e.needs_next_card())
+
+## Attacking: after playing this card, would nothing else in your hand be playable? Counts the
+## energy it costs and gives; other cards of the same kind (a second Keep ball) don't count.
+func _nothing_to_follow(card: ActionCard) -> bool:
+	var left := energy - cost_of(card)
+	for e in card.effects:
+		if e != null:
+			left += e.energy_given()
+	left = mini(left, StackingRules.max_energy(self))
+	if in_their_box() and left >= TheirBoxRules.SHOT_COST:
+		return false     ## the Shoot button is always there in their box
+	var skipped := false
+	for other in DeckState.hand:
+		if other == card and not skipped:
+			skipped = true          ## the card itself (copies are the same card: skip one)
+			continue
+		if _only_helps_with_next(other):
+			continue
+		var affordable := (left > 0 and cost_of(other) <= left) or DeckState.free_cards.has(other)
+		if affordable and can_play_here(other):
+			return false
+	return true
 
 ## Do the rules have something for this card to do right here? This mirrors play(): each
 ## situation only knows certain tags. A card ticked for a zone where its tag does nothing would
@@ -343,6 +378,7 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 	DeckState.play(card)   ## the card leaves your hand as soon as it's played (and stops being free)
 	var had_ball := has_ball
 	just_lost_ball = false     ## you've made your move: too late to win it straight back
+	they_just_arrived = false  ## ...or to intercept them
 	if card.tag == "overlap":
 		next_bonus += card.base_value
 		events.append({"type": "bonus", "next_bonus": next_bonus})
@@ -468,6 +504,7 @@ func lunge() -> Array:
 	var card: ActionCard = DeckState.hand.filter(func(c): return is_lunge(c)).pick_random()
 	energy -= YourBoxRules.LUNGE_COST
 	just_lost_ball = false     ## a lunge is your move
+	they_just_arrived = false
 	DeckState.play(card)
 	events.append({"type": "lunge", "card": card})
 	YourBoxRules.box_challenge(self, card, lunge_chance(), YourBoxRules.LUNGE_FOUL_SHARE, true, events)
@@ -524,6 +561,7 @@ func let_them_through() -> Array:
 		events.append({"type": "not_now"})
 		return events
 	just_lost_ball = false     ## you let them go: too late to press
+	they_just_arrived = false  ## (moving into the next zone sets it again)
 	if zone == 0:
 		YourBoxRules.their_move(self, events)
 	else:
@@ -667,6 +705,7 @@ func _defend_build_up(card: ActionCard, events: Array) -> void:
 
 func _they_advance(events: Array) -> void:
 	zone -= 1
+	they_just_arrived = true   ## Intercept can win it before they settle
 	events.append({"type": "they_advance", "zone": ZONE_NAMES[zone]})
 	if zone == 0:
 		YourBoxRules.set_their_chance(self)
@@ -758,6 +797,7 @@ func _start_their_possession(events: Array = []) -> void:
 	possession_boost = 0       ## Gegenpress and Keep ball end when you lose the ball
 	keep_left = 0
 	just_lost_ball = true      ## ...and Gegenpress can win it straight back (not after a kick-off)
+	they_just_arrived = false  ## they won it here: they didn't move in
 	energy = StackingRules.fresh_energy(self)
 	next_bonus = 0
 	DeckState.draw(POSSESSION_DRAW)

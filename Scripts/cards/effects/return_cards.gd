@@ -25,5 +25,8 @@ func apply(m: MatchRules, card: ActionCard, _play: Dictionary, events: Array) ->
 	m.keep_type = card_type
 	events.append({"type": "keep_ball", "card": card.display_name, "left": m.keep_left, "kind": m.keep_type})
 
+func needs_next_card() -> bool:
+	return true
+
 func summary() -> Dictionary:
 	return {"Cards back to hand": count}

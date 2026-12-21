@@ -18,5 +18,8 @@ func apply(m: MatchRules, card: ActionCard, _play: Dictionary, events: Array) ->
 	m.possession_boost += percent
 	events.append({"type": "boost_until_lost", "card": card.display_name, "percent": m.possession_boost})
 
+func needs_next_card() -> bool:
+	return true
+
 func summary() -> Dictionary:
 	return {"Boost %": percent}

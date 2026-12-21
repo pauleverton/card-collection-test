@@ -227,3 +227,118 @@ func test_keep_ball() -> void:
 	m.play(kb)
 	m._turnover([])
 	ok(m.keep_left == 0, "ends when you lose the ball")
+
+func test_intercept() -> void:
+	var ic := card("cards_to_buy/intercept")
+	if not ok(ic.effect(WinBall) != null and ic.conditions.any(func(c): return c is TheyJustArrived),
+			"Intercept has WinBall and TheyJustArrived"):
+		return
+	var tk := card("starting_cards/tackle")
+	var sp := card("starting_cards/short_pass")
+	## They move from midfield into your half: Intercept wins it there.
+	var m := fresh(2, false, 5)
+	DeckState.hand = [ic, tk]
+	DeckState.draw_pile = [sp, sp, sp, sp]      ## something to attack with, or it's cleared
+	ok(not m.can_play_here(ic), "not before they've moved in")
+	m.let_them_through()
+	ok(m.zone == 1 and m.can_play_here(ic), "playable as they move into your half")
+	m.play(ic)
+	ok(m.has_ball and m.zone == 1, "won it in your half")
+	## Once you've done something in the zone, it's too late.
+	m = fresh(2, false, 5)
+	DeckState.hand = [ic, tk]
+	m.let_them_through()
+	m.play(tk)
+	ok(m.has_ball or not m.can_play_here(ic), "not after another card in that zone")
+	## Into your box: same.
+	m = fresh(1, false, 5)
+	DeckState.hand = [ic, tk]
+	DeckState.draw_pile = [sp, sp, sp, sp]
+	m.let_them_through()
+	ok(m.zone == 0 and m.can_play_here(ic), "playable as they move into your box")
+	m.play(ic)
+	ok(m.has_ball, "won it in your box")
+	## Not where they won it off you, and not in midfield (Play Zones).
+	m = fresh(1, false, 5)
+	m._start_their_possession([])
+	DeckState.hand = [ic, tk]
+	ok(not m.can_play_here(ic), "not where they won the ball off you")
+	m = fresh(3, false, 5)
+	DeckState.hand = [ic, tk]
+	m.let_them_through()
+	ok(m.zone == 2 and not m.can_play_here(ic), "not in midfield")
+
+func test_last_ditch_tackle() -> void:
+	var ld := card("cards_to_buy/last_ditch_tackle")
+	var throw := ld.effect(ThrowAwayCards) as ThrowAwayCards
+	if not ok(throw != null and ld.effect(WinBall) != null, "Last ditch tackle has ThrowAwayCards and WinBall"):
+		return
+	var sp := card("starting_cards/short_pass")
+	var bl := card("starting_cards/block")
+	var tk := card("starting_cards/tackle")
+	## One card short of what it throws away: can't be played.
+	var m := fresh(0, false, 5)
+	m._start_their_possession([])
+	var hand := [ld, bl]
+	for i in throw.count - 1:
+		hand.append(sp)
+	DeckState.hand = hand
+	ok(not m.can_play_here(ld), "needs %d %s cards (has %d)" % [throw.count, throw.throw_away_cards_used_when, throw.count - 1])
+	ok(m.why_not_here(ld) != "", "and says why")
+	## Enough of them, plus one spare: exactly Count go, the defending card stays.
+	m = fresh(0, false, 5)
+	m._start_their_possession([])
+	DeckState.draw_pile = [tk, tk, tk, tk]
+	hand = [ld, bl]
+	for i in throw.count + 1:
+		hand.append(sp)
+	DeckState.hand = hand
+	ok(m.can_play_here(ld), "playable with %d %s cards" % [throw.count + 1, throw.throw_away_cards_used_when])
+	var events := m.play(ld)
+	var gone := DeckState.discard_pile.filter(func(c): return c == sp).size()
+	ok(gone == throw.count, "%d thrown away (%d)" % [throw.count, gone])
+	ok(DeckState.hand.has(bl), "the defending card is kept")
+	ok(m.has_ball, "won the ball")
+	ok(events.any(func(e): return e["type"] == "thrown_away"), "commentary event")
+
+## Paul, 21 Dec: a utility card that only helps if you play another card after it (Keep ball,
+## Draw a foul) is greyed out when attacking with nothing to follow it, so you keep it instead
+## of wasting it. Cards that do something on their own (Retain draws, Time wasting) stay playable.
+func test_utility_needs_a_next_card() -> void:
+	var kb := card("cards_to_buy/keep_ball")
+	var df := card("cards_to_buy/draw_foul")
+	var tw := card("cards_to_buy/time_wasting")
+	var rt := card("starting_cards/retain_possession")
+	var sp := card("starting_cards/short_pass")
+	var tb := card("starting_cards/through_ball")
+	var m := fresh(2, true, 5, true)
+	DeckState.hand = [kb]
+	ok(not m.can_play_here(kb), "Keep ball alone: greyed out")
+	ok(m.why_not_here(kb) != "", "and says why")
+	DeckState.hand = [kb, kb]
+	ok(not m.can_play_here(kb), "two Keep balls only: still greyed out")
+	DeckState.hand = [kb, sp]
+	ok(m.can_play_here(kb), "Keep ball with a Short pass to follow: playable")
+	m.energy = m.cost_of(kb)
+	ok(not m.can_play_here(kb), "but not with only its own cost in energy (nothing left for the pass)")
+	## Draw a foul's energy counts: it can pay for the card after it.
+	var gain := 0
+	for e in df.effects:
+		gain += e.energy_given()
+	m.energy = maxi(1, tb.energy_cost - gain + m.cost_of(df))   ## not enough for it without the gain
+	DeckState.hand = [df, tb]
+	ok(m.energy - m.cost_of(df) < tb.energy_cost and m.can_play_here(df),
+			"Draw a foul's +%d pays for %s (energy %d)" % [gain, tb.display_name, m.energy])
+	DeckState.hand = [df]
+	m.energy = 5
+	ok(not m.can_play_here(df), "Draw a foul alone: greyed out")
+	DeckState.hand = [tw]
+	ok(m.can_play_here(tw), "Time wasting alone: playable (the time is the point)")
+	DeckState.hand = [rt]
+	DeckState.draw_pile = [sp, sp, sp]
+	ok(m.can_play_here(rt), "Retain alone: playable (its draw might find a move)")
+	## The pass falls short and only Keep ball is left: you lose the ball but keep the card.
+	m = fresh(2, true, 5, true)
+	DeckState.hand = [sp, kb]
+	m.play(sp)
+	ok(not m.has_ball and DeckState.hand.has(kb), "lose the ball with Keep ball still in your hand")

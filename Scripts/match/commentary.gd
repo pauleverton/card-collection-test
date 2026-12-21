@@ -125,7 +125,9 @@ static func describe(m: MatchRules, events: Array) -> String:
 					1: lines.append("%s: swapped a card." % e["card"])
 					_: lines.append("%s: swapped %d cards." % [e["card"], e["swapped"]])
 			"pressed":
-				lines.append("%s! Won it straight back." % e["card"])
+				lines.append("%s! Won the ball." % e["card"])
+			"thrown_away":
+				lines.append("%s: %s thrown away." % [e["card"], ", ".join(e["cards"])])
 			"boost_until_lost":
 				lines.append("%s: your cards +%d%% until you lose the ball." % [e["card"], e["percent"]])
 			"keep_ball":

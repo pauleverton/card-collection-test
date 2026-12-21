@@ -53,7 +53,9 @@ func _ready() -> void:
 ## from where they were to their sorted place; new ones fly in from the draw pile (or the
 ## discard pile: Tactical Foul, Keep ball) in the order they were dealt.
 ## Returns how long that takes, so the match screen can wait for it.
-func refresh() -> float:
+## hold_back: leave the last N new cards on the draw pile for now (the 2 drawn when they win the
+## ball): they fly in at the next refresh. Used to show a card's own draw before the ball is lost.
+func refresh(hold_back: int = 0) -> float:
 	_clicked = null
 	var old := []                ## [card, position, rotation] of each tile on screen now
 	for child in get_children():
@@ -64,9 +66,12 @@ func refresh() -> float:
 	var new_count := mini(DeckState.take_new_draws() + recalled, DeckState.hand.size())
 	recalled = mini(recalled, new_count)
 	var first_new := DeckState.hand.size() - new_count   ## new cards: the end of DeckState.hand
+	hold_back = clampi(hold_back, 0, new_count - recalled)
+	DeckState.drawn_since_shown += hold_back             ## still to fly in next time
+	var shown := DeckState.hand.size() - hold_back
 	var free := DeckState.free_cards.duplicate()   ## each free card marks one tile (copies: the first)
 	var entries := []
-	for i in DeckState.hand.size():
+	for i in shown:
 		var card: ActionCard = DeckState.hand[i]
 		var is_free := free.has(card)
 		if is_free:
@@ -87,7 +92,7 @@ func refresh() -> float:
 	_layout()
 	## The old cards slide from where they were. Only if the numbers match: after a redeal every
 	## card is new, so they all fly in instead. Copies of a card are interchangeable.
-	if old.size() == DeckState.hand.size() - new_count:
+	if old.size() == first_new:
 		var used := []
 		for e in entries:
 			if e["new"]:
@@ -120,15 +125,25 @@ func _sort_key(e: Dictionary) -> String:
 		return "%02d|%s|%02d" % [99 - cost, card.display_name.to_lower(), type]   ## 99 - cost: dearest first
 	return "%02d|%s|%02d" % [type, card.display_name.to_lower(), cost]
 
+## Stop a tile's slide to its place in the hand, if one is still running (only one at a time).
+func _stop_slide(ui: Control) -> void:
+	if not ui.has_meta("slide"):
+		return
+	var slide: Tween = ui.get_meta("slide")
+	if slide.is_valid():
+		slide.kill()
+
 ## Start a tile where it used to be, and slide it to its new (sorted) place.
 func _slide_from(ui: Control, old_pos: Vector2, old_rot: float) -> void:
 	var new_pos := ui.position
 	var new_rot := ui.rotation_degrees
 	ui.position = old_pos
 	ui.rotation_degrees = old_rot
+	_stop_slide(ui)
 	var tw := ui.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ui, "position", new_pos, SettingsState.t(SLIDE_TIME))
 	tw.tween_property(ui, "rotation_degrees", new_rot, SettingsState.t(SLIDE_TIME))
+	ui.set_meta("slide", tw)
 		
 func _on_card_clicked(card: ActionCard, ui: Control) -> void:
 	if _pick_card != null:
@@ -189,8 +204,10 @@ func end_pick(swapped: bool) -> Array:
 ## Raise (negative) or lower a tile from its place in the fan, and keep it there after hovering.
 func _rest_at(ui: Control, lift: float) -> void:
 	ui.set_meta("pick_lift", lift)
+	_stop_slide(ui)
 	var tw := ui.create_tween()
 	tw.tween_property(ui, "position:y", ui.get_meta("rest_y") + lift, 0.1)
+	ui.set_meta("slide", tw)
 
 ## Fly a particular tile to the discard pile (a card Square ball swaps out).
 func send_tile_to_discard(ui: Control, target: Vector2) -> float:
@@ -244,6 +261,9 @@ func send_to_discard(target: Vector2) -> float:
 	_clicked = null
 	if ui == null or not is_instance_valid(ui):
 		return 0.0
+	## A slide still running would keep moving it in the hand's terms once it's left the hand
+	## (it jumped when several cards left at once: Square ball, Last ditch tackle). Stop it.
+	_stop_slide(ui)
 	## Move it out of the hand (keeping where it is on screen) so the rest can close the gap.
 	var screen: Control = get_parent()
 	ui.reparent(screen)
@@ -303,9 +323,11 @@ func _layout(slide: bool = false) -> void:
 		var place := Vector2(start_x + i * spacing, t * t * FAN_MAX_DROP * spread)
 		var angle := t * FAN_MAX_ANGLE * spread
 		if slide:
+			_stop_slide(ui)
 			var tw := ui.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			tw.tween_property(ui, "position", place, SettingsState.t(SLIDE_TIME))
 			tw.tween_property(ui, "rotation_degrees", angle, SettingsState.t(SLIDE_TIME))
+			ui.set_meta("slide", tw)
 		else:
 			ui.position = place
 			ui.rotation_degrees = angle		

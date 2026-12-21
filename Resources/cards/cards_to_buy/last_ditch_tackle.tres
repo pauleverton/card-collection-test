@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3]
+
+[ext_resource type="Script" path="res://Scripts/cards/effects/card_effect.gd" id="1_eff"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/throw_away_cards.gd" id="2_throw"]
+[ext_resource type="Script" path="res://Scripts/cards/effects/win_ball.gd" id="3_win"]
+[ext_resource type="Script" path="res://Scripts/cards/action_card.gd" id="4_card"]
+
+[sub_resource type="Resource" id="Resource_throw"]
+script = ExtResource("2_throw")
+
+[sub_resource type="Resource" id="Resource_win"]
+script = ExtResource("3_win")
+
+[resource]
+script = ExtResource("4_card")
+display_name = "Last ditch tackle"
+description = "Throw away 3 random attacking cards to win the ball"
+card_type = "defending"
+tag = "retain"
+card_rarity = "uncommon"
+base_value = 0
+usable_when = "defending"
+play_zones = 1
+effects = Array[ExtResource("1_eff")]([SubResource("Resource_throw"), SubResource("Resource_win")])

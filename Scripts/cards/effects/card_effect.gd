@@ -30,6 +30,16 @@ func apply(_m: MatchRules, _card: ActionCard, _play: Dictionary, _events: Array)
 func blocker(_m: MatchRules, _card: ActionCard) -> String:
 	return ""
 
+## Does this effect only help if you can play another card after it, while you keep the ball?
+## (Energy, Keep ball's return, a boost until you lose it.) A retain card made only of these is
+## greyed out when attacking with nothing to follow it, so you keep it instead of wasting it.
+func needs_next_card() -> bool:
+	return false
+
+## Energy it gives when played (counted when checking what you could play after the card).
+func energy_given() -> int:
+	return 0
+
 ## Would this effect do nothing right now? A retain card (one that's only its effects) is greyed
 ## out when ALL its effects would do nothing: Tactical Foul with an empty discard pile.
 func pointless(_m: MatchRules, _card: ActionCard) -> bool:

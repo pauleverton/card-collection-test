@@ -16,5 +16,11 @@ func apply(m: MatchRules, _card: ActionCard, play: Dictionary, _events: Array) -
 	play["boost"] = play.get("boost", 0) + amount
 	play["energy"] = play.get("energy", 0) + m.energy - before
 
+func needs_next_card() -> bool:
+	return true
+
+func energy_given() -> int:
+	return amount
+
 func summary() -> Dictionary:
 	return {"Energy boost": amount}

@@ -141,7 +141,7 @@ func show_state(m: MatchRules) -> void:
 		if not m.can_afford(card) or not m.can_play_here(card):
 			continue
 		var key: String = card.display_name
-		if key in seen or card.tag in ["retain", "overlap"]:
+		if key in seen or (card.tag in ["retain", "overlap"] and card.effect(WinBall) == null):
 			continue
 		seen.append(key)
 		var row := _answer_row(m, card, false)
@@ -233,6 +233,10 @@ func _answer_row(m: MatchRules, card: ActionCard, lunge: bool) -> PanelContainer
 			then = "Your ball"
 		_:
 			effect = "—"
+			if card.effect(WinBall) != null:      ## Intercept, Last ditch tackle
+				effect = "Win the ball"
+				var throw: ThrowAwayCards = card.effect(ThrowAwayCards)
+				then = "%d random cards go" % throw.count if throw != null else "Your ball"
 
 	var panel := PanelContainer.new()
 	var hot := card.tag == "tackle" or lunge

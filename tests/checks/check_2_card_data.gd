@@ -30,8 +30,8 @@ func test_every_card() -> void:
 		if c.effect(WinBall) != null:
 			ok(c.usable_when == "defending", "%s: WinBall needs Usable When 'defending'" % c.display_name)
 		for cond in c.conditions:
-			if cond is JustLostBall:
-				ok(c.usable_when == "defending", "%s: JustLostBall needs Usable When 'defending'" % c.display_name)
+			if cond is JustLostBall or cond is TheyJustArrived:
+				ok(c.usable_when == "defending", "%s: %s needs Usable When 'defending'" % [c.display_name, cond.get_script().get_global_name()])
 		## A card that brings itself back for nothing can be played forever (it uses up the clock).
 		var fetch: TakeFromDiscard = c.effect(TakeFromDiscard)
 		if fetch != null and c.energy_cost == 0 and (fetch.card_type == "any" or fetch.card_type == c.card_type):

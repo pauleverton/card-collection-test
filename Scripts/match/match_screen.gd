@@ -32,6 +32,9 @@ var our_box_view := OurBoxView.new()   ## your box: they attack, you react
 var lunge_button := Button.new()       ## your box: throw a random card in (a desperate lunge)
 var swap_button := Button.new()        ## picking cards for Square ball: swap them (where Shoot goes)
 var cancel_pick_button := Button.new() ## ...or change your mind (where Lunge goes)
+var _energy_left := 0                  ## your energy after the card just played (for _deal_own_draws)
+var _own_draws_shown := false         ## this play's own draws already dealt (_deal_own_draws)
+const OWN_DRAW_PAUSE := 0.4            ## a moment to see the card you drew before the ball goes
 var _picking: ActionCard = null        ## the swap card being played while you pick (null = not picking)
 const LUNGE_RECT := Rect2(1588, 796, 170, 110)   ## above the action button
 var scoreboard := ScoreboardView.new()
@@ -153,6 +156,7 @@ func play_card(card: ActionCard, picked: Variant = null) -> void:
 	var was_in_our_box := pitch.in_our_box()
 	var pops := squad_view.boost_pops(pitch, card)    ## also BEFORE: the card may move the ball out of a boost's zone
 	var swapped: Array = hand.end_pick(true) if picked != null else []   ## the picked tiles
+	_energy_left = pitch.energy - pitch.cost_of(card)    ## for _deal_own_draws (+ any energy it gives)
 	var events := pitch.play(card, picked if picked != null else [])
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
@@ -162,6 +166,13 @@ func play_card(card: ActionCard, picked: Variant = null) -> void:
 	var fly_time: float = hand.send_to_discard(discard_view.centre())
 	for tile in swapped:          ## Square ball: the cards you picked follow it to the discard pile
 		hand.send_tile_to_discard(tile, discard_view.centre())
+	for e in events:              ## Last ditch tackle: the cards it threw away follow it too
+		if e["type"] == "thrown_away":
+			for thrown_name in e["cards"]:
+				for tile in hand.get_children():
+					if tile.card.display_name == thrown_name:
+						hand.send_tile_to_discard(tile, discard_view.centre())
+						break
 	get_tree().create_timer(fly_time).timeout.connect(_update_piles)
 	hand.modulate = Color(1, 1, 1, 0.4)    ## dim the hand while this play resolves
 	var delay := 0.0
@@ -283,9 +294,11 @@ func _opponent_name() -> String:
 ## Every action ends here, so the screen update and the full-time check happen in one place.
 func _after_action(events: Array) -> void:
 	busy = true
+	_own_draws_shown = false
 	if events.any(func(e): return e["type"] in ["advance", "they_break", "went_back"]) or _fell_short(events) \
 			or (pitch_strip.visible and events.any(func(e): return e["type"] in ["cleared", "lumped"])):
 		await _replay_build(events)
+	await _deal_own_draws(events)      ## (if the build-up didn't already)
 	## The log in two parts: what you did, at the minute you did it; then whatever happened
 	## as the clock moved on (abilities, stoppage, full time), at the new minute.
 	var tick := events.find_custom(func(e): return e["type"] == "clock")
@@ -401,6 +414,34 @@ func _open_hand_editor() -> void:
 		busy = false
 		refresh_all())
 
+## You lost the ball after a card that drew (Dribble, Retain, Switch it up...): its own cards fly
+## in FIRST, so you can see what you drew and why it didn't help. The cards drawn when they win
+## the ball (MatchRules.POSSESSION_DRAW) follow at the usual refresh.
+func _deal_own_draws(events: Array) -> void:
+	if _own_draws_shown or not events.any(func(e): return e["type"] == "turnover"):
+		return
+	_own_draws_shown = true
+	var own := 0
+	for e in events:
+		if e["type"] == "boost":
+			own += e.get("drew", 0)
+		elif e["type"] == "switch":
+			own += e["drew"]
+	if own <= 0:
+		return
+	hand.modulate = Color(1, 1, 1, 1)
+	var waiting := DeckState.drawn_since_shown
+	var deal_time: float = hand.refresh(maxi(waiting - own, 0))
+	## Show why nothing can be played: the energy you were left with, and every card greyed out
+	## (the match has already moved on to their ball, so it can't be asked about these cards).
+	for e in events:
+		if e["type"] == "boost":
+			_energy_left += e.get("energy", 0)
+	energy_label.text = "Energy %d" % maxi(_energy_left, 0)
+	for card_ui in hand.get_children():
+		card_ui.set_play_state("blocked")
+	await get_tree().create_timer(deal_time + SettingsState.t(OWN_DRAW_PAUSE)).timeout
+
 ## Did a card add to your build-up and then you lost the ball (out of energy / no way forward)?
 func _fell_short(events: Array) -> bool:
 	return events.any(func(e): return e["type"] == "build") \
@@ -419,6 +460,7 @@ func _replay_build(events: Array) -> void:
 				await _fill_bar(min(e["build"], e["target"]), e["target"])
 			"turnover":
 				if building and build_bar.visible:
+					await _deal_own_draws(events)   ## see what you drew, then the bar drains
 					await _bar_fell_short()
 			"advance":
 				if e.has("index"):
