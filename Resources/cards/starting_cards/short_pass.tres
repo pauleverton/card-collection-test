@@ -1,12 +1,16 @@
 [gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://bns71lpfptn3l"]
 
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_4i03j"]
 [ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="1_4o3ad"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_3sr07"]
+[ext_resource type="Resource" uid="uid://vk0ox8hjecvo" path="res://Resources/cards/starting_card_upgrades/short_pass_upgrade_1.tres" id="4_5bvb0"]
 
 [resource]
 script = ExtResource("1_4o3ad")
 display_name = "Short pass"
 card_type = "move"
 base_value = 30
+upgrades_to = ExtResource("4_5bvb0")
 usable_when = "attacking"
 play_zones = 31
 starting_copies = 3

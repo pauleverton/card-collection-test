@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://o7548bmyn2fe"]
+
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_xgtjh"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_4enyy"]
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="3_ju8fx"]
+
+[resource]
+script = ExtResource("3_ju8fx")
+display_name = "Tiki Taka"
+card_type = "move"
+base_value = 80
+usable_when = "attacking"
+play_zones = 31
+starting_copies = 3
+metadata/_custom_type_script = "uid://c7aob23hi7te0"

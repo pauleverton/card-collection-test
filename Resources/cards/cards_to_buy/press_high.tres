@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ActionCard" format=3 uid="uid://fvked56bncrb"]
+
+[ext_resource type="Script" uid="uid://cuecrky8d7obi" path="res://Scripts/cards/conditions/card_condition.gd" id="1_h1v1s"]
+[ext_resource type="Script" uid="uid://dal2ciy0h6wsd" path="res://Scripts/cards/effects/card_effect.gd" id="2_v34yc"]
+[ext_resource type="Script" uid="uid://c7aob23hi7te0" path="res://Scripts/cards/action_card.gd" id="3_k0klg"]
+
+[resource]
+script = ExtResource("3_k0klg")
+display_name = "Press them high"
+description = "Win the ball back up the pitch"
+card_type = "defending"
+tag = "tackle"
+base_value = 50
+usable_when = "defending"
+play_zones = 12
+metadata/_custom_type_script = "uid://c7aob23hi7te0"
