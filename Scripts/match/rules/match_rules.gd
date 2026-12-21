@@ -71,9 +71,10 @@ var _extra_minutes := 0   ## time used up during an action (e.g. Kitchen Sink ru
 var possession_boost := 0   ## % added to all your cards' values (Gegenpress)
 var keep_left := 0          ## cards of keep_type that still come back to your hand (Keep ball)
 var keep_type := ""
-## True from the moment they win the ball off you until your first move (Gegenpress can be played).
+## Windows that close the moment you make your move (_made_your_move):
+## true from the moment they win the ball off you (Gegenpress can be played)...
 var just_lost_ball := false
-## True from the moment they move into a new zone until your first move there (Intercept).
+## ...and from the moment they move into a new zone (Intercept can be played).
 var they_just_arrived := false
 var match_over := false
 var stoppage := false       ## true = stoppage time: shots only (see ClockRules.STOPPAGE_MAX)
@@ -91,8 +92,7 @@ func start() -> void:
 	zone = 2
 	possession_boost = 0
 	keep_left = 0
-	just_lost_ball = false
-	they_just_arrived = false
+	_made_your_move()          ## a new match: nothing to react to yet
 	goals = 0
 	conceded = 0
 	has_ball = true
@@ -377,8 +377,8 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 	energy -= cost_of(card)
 	DeckState.play(card)   ## the card leaves your hand as soon as it's played (and stops being free)
 	var had_ball := has_ball
-	just_lost_ball = false     ## you've made your move: too late to win it straight back
-	they_just_arrived = false  ## ...or to intercept them
+	var drew := 0              ## cards this card draws: the screen shows them before the ball goes
+	_made_your_move()
 	if card.tag == "overlap":
 		next_bonus += card.base_value
 		events.append({"type": "bonus", "next_bonus": next_bonus})
@@ -390,6 +390,7 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 		var count := DeckState.hand.size() + 1
 		DeckState.discard_hand()
 		DeckState.draw(count)
+		drew = count
 		events.append({"type": "switch", "card": card.display_name, "drew": count})
 	elif card.tag == "lump_clear":
 		_lump_clear(card, events)
@@ -401,9 +402,11 @@ func play(card: ActionCard, picked: Array = []) -> Array:
 		YourBoxRules.defend_in_box(self, card, events)
 	else:
 		_defend_build_up(card, events)
-	_run_effects(card, {"picked": picked, "had_ball": had_ball}, events)
-	_check_out_of_energy(events)
-	ClockRules.tick_clock(self, events)
+	var notes := {"picked": picked, "had_ball": had_ball}   ## the effects add to it ("drew"...)
+	_run_effects(card, notes, events)
+	drew += notes.get("drew", 0)
+	_check_out_of_energy(events, drew)
+	ClockRules.tick_clock(self, events, drew)
 	return events
 
 ## The card's effects (Scripts/cards/effects/), each at its own place in the play (CardEffect.order).
@@ -503,8 +506,7 @@ func lunge() -> Array:
 		return events
 	var card: ActionCard = DeckState.hand.filter(func(c): return is_lunge(c)).pick_random()
 	energy -= YourBoxRules.LUNGE_COST
-	just_lost_ball = false     ## a lunge is your move
-	they_just_arrived = false
+	_made_your_move()          ## a lunge is your move
 	DeckState.play(card)
 	events.append({"type": "lunge", "card": card})
 	YourBoxRules.box_challenge(self, card, lunge_chance(), YourBoxRules.LUNGE_FOUL_SHARE, true, events)
@@ -560,8 +562,7 @@ func let_them_through() -> Array:
 	if has_ball:
 		events.append({"type": "not_now"})
 		return events
-	just_lost_ball = false     ## you let them go: too late to press
-	they_just_arrived = false  ## (moving into the next zone sets it again)
+	_made_your_move()          ## letting them go is your move (moving into the next zone opens Intercept again)
 	if zone == 0:
 		YourBoxRules.their_move(self, events)
 	else:
@@ -625,8 +626,8 @@ func _long_shot(card: ActionCard, events: Array) -> void:
 	else:
 		events.append({"type": "long_shot_miss"})
 		zone = 4
-		_start_their_possession(events)
-
+		_start_their_possession(events, false)   ## their goal kick: you didn't lose it, so no Gegenpress
+		
 func _flip_press() -> void:
 	build = 0
 	target = _press_target()
@@ -664,8 +665,7 @@ func _score_goal(events: Array) -> void:
 	events.append({"type": "goal", "goals": goals})
 	events.append_array(StackingRules.coins_for_goal(self))
 	zone = 2
-	_start_their_possession(events)
-	just_lost_ball = false     ## their kick-off: you didn't lose it
+	_start_their_possession(events, false)   ## their kick-off: you didn't lose it, so no Gegenpress
 
 # ---------- Them attacking ----------
 
@@ -728,7 +728,7 @@ func _concede(events: Array) -> void:
 	zone = 2
 	if StackingRules.they_kick_off(self):
 		events.append({"type": "kick_off_theirs"})
-		_start_their_possession(events)
+		_start_their_possession(events, false)   ## a boss takes every kick-off: you didn't lose it, so no Gegenpress
 	else:
 		events.append({"type": "kick_off"})
 		_start_our_possession(events)
@@ -738,7 +738,8 @@ func _concede(events: Array) -> void:
 ## After every action: if you're attacking and can't do anything, you lose the ball. At 0 energy
 ## you keep it only if One-Two has just given you a free card to play.
 ## Just won it with a defending card? Then it's cleared one zone upfield instead (their ball there).
-func _check_out_of_energy(events: Array) -> void:
+## `drew`: cards the card you just played drew (play() passes it on to the turnover).
+func _check_out_of_energy(events: Array, drew := 0) -> void:
 	if not has_ball or stoppage:
 		return          ## (in stoppage time, losing the ball ends the match anyway)
 	var stuck := (energy == 0 or zone < 4) and not _has_playable_card()
@@ -749,7 +750,7 @@ func _check_out_of_energy(events: Array) -> void:
 		return
 	if energy > 0:
 		events.append({"type": "no_options"})
-	_turnover(events)
+	_turnover(events, drew)
 
 ## Is there at least one card in your hand you could actually play right now?
 func _has_playable_card() -> bool:
@@ -758,10 +759,12 @@ func _has_playable_card() -> bool:
 			return true
 	return false
 
-## You lose the ball where it is.
-func _turnover(events: Array) -> void:
-	events.append({"type": "turnover", "zone": ZONE_NAMES[zone]})
-	_start_their_possession(events)
+## You lose the ball where it is. The event says what you were left with, for the screen to show
+## first: your energy, and how many cards the card you just played drew. drew is 0 when you lose
+## it any other way (a missed shot or penalty, a move in their box); only play() passes a number.
+func _turnover(events: Array, drew := 0) -> void:
+	events.append({"type": "turnover", "zone": ZONE_NAMES[zone], "energy_left": energy, "drew": drew})
+	_start_their_possession(events, true)
 
 ## You win the ball back where it is. by_card = a defending card won it (Tackle, Track Back,
 ## Swarm...): if you then can't play anything, it's cleared one zone instead of lost where it is.
@@ -775,8 +778,13 @@ func _win_ball(events: Array, by_card := false) -> void:
 func _clear_it(events: Array) -> void:
 	zone += 1
 	events.append({"type": "cleared", "zone": ZONE_NAMES[zone], "index": zone})
-	_start_their_possession(events)
-	just_lost_ball = false     ## cleared to them: you didn't lose it, so no Gegenpress
+	_start_their_possession(events, false)   ## cleared to them: you didn't lose it, so no Gegenpress
+
+## You've made your move (played a card, lunged, let them go): too late to win it straight back
+## (Gegenpress) or to intercept them (Intercept).
+func _made_your_move() -> void:
+	just_lost_ball = false
+	they_just_arrived = false
 
 ## Everything that happens when the ball changes hands lives in these two functions.
 func _start_our_possession(events: Array) -> void:
@@ -792,12 +800,14 @@ func _start_our_possession(events: Array) -> void:
 	## straight away, the same rule as the opening kick-off. Without this the game just waits.
 	_check_out_of_energy(events)
 
-func _start_their_possession(events: Array = []) -> void:
+## lost_it: true = they won it off you, so Gegenpress can be played; false = they have it some
+## other way (a kick-off, their goal kick, a clearance), so it can't. Every caller says which.
+func _start_their_possession(events: Array, lost_it: bool) -> void:
 	has_ball = false
 	possession_boost = 0       ## Gegenpress and Keep ball end when you lose the ball
 	keep_left = 0
-	just_lost_ball = true      ## ...and Gegenpress can win it straight back (not after a kick-off)
-	they_just_arrived = false  ## they won it here: they didn't move in
+	just_lost_ball = lost_it   ## Gegenpress can win it straight back...
+	they_just_arrived = false  ## ...but not Intercept: they won it here, they didn't move in
 	energy = StackingRules.fresh_energy(self)
 	next_bonus = 0
 	DeckState.draw(POSSESSION_DRAW)
@@ -886,7 +896,7 @@ func debug_goal() -> Array:
 	goals += 1
 	events.append({"type": "goal", "goals": goals})
 	zone = 2
-	_start_their_possession(events)
+	_start_their_possession(events, false)   ## their kick-off, as after a real goal: no Gegenpress
 	ClockRules.tick_clock(self, events)
 	events.append_array(StackingRules.coins_for_goal(self))
 	return events

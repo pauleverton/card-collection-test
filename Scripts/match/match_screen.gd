@@ -32,7 +32,6 @@ var our_box_view := OurBoxView.new()   ## your box: they attack, you react
 var lunge_button := Button.new()       ## your box: throw a random card in (a desperate lunge)
 var swap_button := Button.new()        ## picking cards for Square ball: swap them (where Shoot goes)
 var cancel_pick_button := Button.new() ## ...or change your mind (where Lunge goes)
-var _energy_left := 0                  ## your energy after the card just played (for _deal_own_draws)
 var _own_draws_shown := false         ## this play's own draws already dealt (_deal_own_draws)
 const OWN_DRAW_PAUSE := 0.4            ## a moment to see the card you drew before the ball goes
 var _picking: ActionCard = null        ## the swap card being played while you pick (null = not picking)
@@ -156,7 +155,6 @@ func play_card(card: ActionCard, picked: Variant = null) -> void:
 	var was_in_our_box := pitch.in_our_box()
 	var pops := squad_view.boost_pops(pitch, card)    ## also BEFORE: the card may move the ball out of a boost's zone
 	var swapped: Array = hand.end_pick(true) if picked != null else []   ## the picked tiles
-	_energy_left = pitch.energy - pitch.cost_of(card)    ## for _deal_own_draws (+ any energy it gives)
 	var events := pitch.play(card, picked if picked != null else [])
 	## If the card couldn't be played at all, leave it in the hand.
 	if events[0]["type"] in ["not_now", "no_energy", "not_here", "wrong_side", "boss_banned"]:
@@ -418,26 +416,20 @@ func _open_hand_editor() -> void:
 ## in FIRST, so you can see what you drew and why it didn't help. The cards drawn when they win
 ## the ball (MatchRules.POSSESSION_DRAW) follow at the usual refresh.
 func _deal_own_draws(events: Array) -> void:
-	if _own_draws_shown or not events.any(func(e): return e["type"] == "turnover"):
+	var lost := events.find_custom(func(e): return e["type"] == "turnover")
+	if _own_draws_shown or lost < 0:
 		return
 	_own_draws_shown = true
-	var own := 0
-	for e in events:
-		if e["type"] == "boost":
-			own += e.get("drew", 0)
-		elif e["type"] == "switch":
-			own += e["drew"]
+	var own: int = events[lost]["drew"]          ## the rules say how many the card drew
 	if own <= 0:
 		return
 	hand.modulate = Color(1, 1, 1, 1)
 	var waiting := DeckState.drawn_since_shown
 	var deal_time: float = hand.refresh(maxi(waiting - own, 0))
-	## Show why nothing can be played: the energy you were left with, and every card greyed out
-	## (the match has already moved on to their ball, so it can't be asked about these cards).
-	for e in events:
-		if e["type"] == "boost":
-			_energy_left += e.get("energy", 0)
-	energy_label.text = "Energy %d" % maxi(_energy_left, 0)
+	## Show why nothing can be played: the energy you were left with (the rules report it on the
+	## turnover), and every card greyed out (the match has already moved on to their ball, so it
+	## can't be asked about these cards).
+	energy_label.text = "Energy %d" % events[lost]["energy_left"]
 	for card_ui in hand.get_children():
 		card_ui.set_play_state("blocked")
 	await get_tree().create_timer(deal_time + SettingsState.t(OWN_DRAW_PAUSE)).timeout

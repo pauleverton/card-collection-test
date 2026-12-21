@@ -25,8 +25,9 @@ static func minutes_per_action(m: MatchRules) -> int:
 		mult *= e.minutes_multiplier(m)
 	return maxi(1, roundi(minutes * mult))
 
-## Every action uses up time. At full time, the match is over.
-static func tick_clock(m: MatchRules, events: Array) -> void:
+## Every action uses up time. At full time, the match is over. `drew`: cards the card just played
+## drew (from MatchRules.play()), passed on if you then lose the ball.
+static func tick_clock(m: MatchRules, events: Array, drew := 0) -> void:
 	m.minute += minutes_per_action(m) + m._extra_minutes
 	m._extra_minutes = 0
 	events.append({"type": "clock", "minute": m.minute})   ## the clock moves on: what follows happens at the new minute
@@ -46,7 +47,7 @@ static func tick_clock(m: MatchRules, events: Array) -> void:
 		events.append({"type": "full_time"})
 		return
 	m._recheck_press(events)   ## an ability may have just changed the press you're facing
-	m._check_out_of_energy(events)   ## ...or switched your cards off (Park the Bus): nothing playable = lose it
+	m._check_out_of_energy(events, drew)   ## ...or switched your cards off (Park the Bus): nothing playable = lose it
 
 ## Full time has come: does play go on? Only for one last shot (see STOPPAGE_MAX).
 static func _play_on(m: MatchRules) -> bool:

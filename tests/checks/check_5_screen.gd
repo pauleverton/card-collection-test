@@ -198,3 +198,34 @@ func test_thrown_cards_fly_without_jumping() -> void:
 	SettingsState.anim_time = 0.0
 	await _wait(1.5)
 	await _close()
+
+## A card that draws, then nothing playable: its own draw lands (greyed, with the energy you were
+## left with) BEFORE the cards for their possession arrive. Sampled frame by frame at real speed.
+func test_own_draw_lands_before_the_ball_goes() -> void:
+	var retain := card("starting_cards/retain_possession")
+	var draw := retain.effect(DrawCards) as DrawCards
+	var gain := retain.effect(GainEnergy) as GainEnergy
+	var tk := card("starting_cards/tackle")
+	if not ok(draw != null and gain != null, "Retain has DrawCards and GainEnergy"):
+		return
+	await _open(2, true, [retain], [tk, tk, tk, tk, tk, tk])
+	m.energy = retain.energy_cost + 1
+	await screen.refresh_all()
+	var left := mini(1 + gain.amount, StackingRules.max_energy(m))
+	SettingsState.anim_time = 1.0
+	_click(retain)
+	var seen_own := false        ## a frame with only Retain's own draw in hand, greyed, energy shown
+	var own_first := true        ## never more than its own draw before that frame
+	for i in 200:
+		await get_tree().process_frame
+		var n := _tiles().filter(func(t): return t.card == tk).size()
+		if not seen_own and n > draw.count:
+			own_first = false
+		if n == draw.count and screen.energy_label.text == "Energy %d" % left:
+			seen_own = true
+		if seen_own and n > draw.count:
+			break
+	ok(own_first and seen_own, "Retain's %d drawn cards show first, with 'Energy %d'" % [draw.count, left])
+	SettingsState.anim_time = 0.0
+	await _wait(1.5)
+	await _close()

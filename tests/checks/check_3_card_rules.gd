@@ -200,6 +200,25 @@ func test_gegenpress() -> void:
 	DeckState.hand = [gp, sp]
 	m._score_goal([])
 	ok(not m.has_ball and not m.can_play_here(gp), "not at their kick-off")
+	## Paul, 21 Dec: only when you lose possession. Their goal kick and a boss's kick-off aren't.
+	var ls := card("cards_to_buy/long_shot")
+	var missed := false
+	for i in 50:
+		m = fresh(3, true, 10)
+		DeckState.hand = [ls, gp]
+		var evs := m.play(ls)
+		if evs.any(func(e): return e["type"] == "long_shot_miss"):
+			missed = true
+			ok(not m.has_ball and not m.just_lost_ball, "no Gegenpress window after their goal kick (your long shot missed)")
+			break
+	ok(missed, "a long shot missed within 50 tries")
+	var kicks := EffectRules.new()
+	kicks.they_take_every_kick_off = true
+	m = fresh(2, false, 5)
+	m.boss = kicks
+	DeckState.hand = [gp, sp]
+	m._concede([])
+	ok(not m.has_ball and not m.can_play_here(gp), "not after a boss takes the kick-off")
 
 func test_keep_ball() -> void:
 	var kb := card("cards_to_buy/keep_ball")
@@ -260,7 +279,7 @@ func test_intercept() -> void:
 	ok(m.has_ball, "won it in your box")
 	## Not where they won it off you, and not in midfield (Play Zones).
 	m = fresh(1, false, 5)
-	m._start_their_possession([])
+	m._start_their_possession([], true)
 	DeckState.hand = [ic, tk]
 	ok(not m.can_play_here(ic), "not where they won the ball off you")
 	m = fresh(3, false, 5)
@@ -278,7 +297,7 @@ func test_last_ditch_tackle() -> void:
 	var tk := card("starting_cards/tackle")
 	## One card short of what it throws away: can't be played.
 	var m := fresh(0, false, 5)
-	m._start_their_possession([])
+	m._start_their_possession([], true)
 	var hand := [ld, bl]
 	for i in throw.count - 1:
 		hand.append(sp)
@@ -287,7 +306,7 @@ func test_last_ditch_tackle() -> void:
 	ok(m.why_not_here(ld) != "", "and says why")
 	## Enough of them, plus one spare: exactly Count go, the defending card stays.
 	m = fresh(0, false, 5)
-	m._start_their_possession([])
+	m._start_their_possession([], true)
 	DeckState.draw_pile = [tk, tk, tk, tk]
 	hand = [ld, bl]
 	for i in throw.count + 1:
@@ -342,3 +361,66 @@ func test_utility_needs_a_next_card() -> void:
 	DeckState.hand = [sp, kb]
 	m.play(sp)
 	ok(not m.has_ball and DeckState.hand.has(kb), "lose the ball with Keep ball still in your hand")
+
+## When you lose the ball after a card, the rules say what you were left with: the energy, and
+## how many cards that card drew (the match screen shows them before the ball goes).
+func test_turnover_reports_what_you_were_left_with() -> void:
+	var retain := card("starting_cards/retain_possession")
+	var gain := retain.effect(GainEnergy) as GainEnergy
+	var draw := retain.effect(DrawCards) as DrawCards
+	var sw := card("cards_to_buy/switch")
+	var sp := card("starting_cards/short_pass")
+	var tk := card("starting_cards/tackle")
+	if not ok(gain != null and draw != null, "Retain has GainEnergy and DrawCards"):
+		return
+	## Retain as your last card, drawing only Tackles: nothing to play, so you lose it.
+	var m := fresh(2, true, retain.energy_cost + 1, true)    ## (at 0 energy nothing can be played)
+	DeckState.hand = [retain]
+	DeckState.draw_pile = [tk, tk, tk, tk, tk]
+	var lost := m.play(retain).filter(func(e): return e["type"] == "turnover")
+	if ok(lost.size() == 1, "Retain then nothing playable: lost the ball"):
+		var left := mini(1 + gain.amount, StackingRules.max_energy(m))
+		ok(lost[0]["drew"] == draw.count, "turnover says Retain drew %d (said %d)" % [draw.count, lost[0]["drew"]])
+		ok(lost[0]["energy_left"] == left, "turnover says %d energy left (said %d)" % [left, lost[0]["energy_left"]])
+	## A boss caps your energy: the turnover reports the capped number.
+	var cap := EffectRules.new()
+	cap.max_energy_limit = 1
+	m = fresh(2, true, retain.energy_cost + 1, true)
+	m.boss = cap
+	DeckState.hand = [retain]
+	DeckState.draw_pile = [tk, tk, tk, tk, tk]
+	lost = m.play(retain).filter(func(e): return e["type"] == "turnover")
+	if ok(lost.size() == 1, "Retain under an energy cap of 1: lost the ball"):
+		ok(lost[0]["energy_left"] == 1, "turnover says 1 energy left under the cap (said %d)" % lost[0]["energy_left"])
+	## Lost at the clock step (an ability switches your last card off as the minutes tick on):
+	## still reports Retain's draw.
+	var ban := EffectRules.new()
+	ban.banned_tag = sp.tag
+	m = fresh(2, true, 5, true)
+	ban.active_from_minute = m.minute + 1
+	var manager := StaffCard.new()        ## a made-up manager whose ban starts at the next minute
+	manager.role = "management"
+	manager.abilities = [ban]
+	RunState.squad.append(manager)
+	DeckState.hand = [retain, sp]
+	DeckState.draw_pile = [tk, tk, tk, tk, tk]
+	var evs := m.play(retain)
+	var tick := evs.find_custom(func(e): return e["type"] == "clock")
+	lost = evs.filter(func(e): return e["type"] == "turnover")
+	if ok(lost.size() == 1 and evs.find(lost[0]) > tick, "Short pass switched off at the clock: lost the ball then"):
+		ok(lost[0]["drew"] == draw.count, "turnover at the clock says Retain drew %d (said %d)" % [draw.count, lost[0]["drew"]])
+	RunState.squad.erase(manager)
+	## Switch it up: the new hand counts as its draw.
+	m = fresh(2, true, maxi(sw.energy_cost, 1), true)
+	DeckState.hand = [sw, tk]
+	DeckState.draw_pile = [tk, tk, tk, tk, tk]
+	lost = m.play(sw).filter(func(e): return e["type"] == "turnover")
+	if ok(lost.size() == 1, "Switch it up into a hand of Tackles: lost the ball"):
+		ok(lost[0]["drew"] == 2, "turnover says Switch drew 2 (said %d)" % lost[0]["drew"])
+	## A pass that falls short draws nothing.
+	m = fresh(2, true, sp.energy_cost, true)
+	DeckState.hand = [sp]
+	DeckState.draw_pile = [tk, tk, tk, tk]
+	lost = m.play(sp).filter(func(e): return e["type"] == "turnover")
+	if ok(lost.size() == 1, "short pass with your last energy: lost the ball"):
+		ok(lost[0]["drew"] == 0 and lost[0]["energy_left"] == 0, "turnover says 0 drawn, 0 energy left")
